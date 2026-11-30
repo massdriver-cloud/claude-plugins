@@ -1,11 +1,11 @@
 ---
 name: topology
-description: Choose the topology of Massdriver projects. Use when the user asks which bundles go in which project, what the environments of a project stand for, or how projects share networks, clusters, databases and other resources. Covers stages, regions, standby, blue/green, per-customer environments, pool and dedicated, cells, sites, pull request previews, workspaces, purpose forks, platform layers, migrations, multi-cloud and regulated boundaries. Writes a pre-alpha blueprint.yaml for each project.
+description: Choose the topology of Massdriver projects. Use when the user asks which bundles go in which project, what the environments of a project stand for, or how projects share networks, clusters, databases and other resources. Covers stages, regions, standby, blue/green, per-customer environments, pool and dedicated, cells, sites, pull request previews, workspaces, purpose forks, platform layers, migrations, multi-cloud and regulated boundaries. Creates the projects and environments after the user approves, if the user has access.
 ---
 
 # Topology
 
-A topology is the shape of the projects and environments of an organization. Use this skill to find the topology of each project before you create projects, components or environments.
+A topology is the shape of the projects and environments of an organization. Use this skill to design the topology of each project, and then to create the projects and environments.
 
 Reference: <https://docs.massdriver.cloud/continuous-delivery/topologies>. The interactive version of this procedure is at <https://docs.massdriver.cloud/continuous-delivery/topologies/choose>.
 
@@ -26,12 +26,11 @@ The main test for each bundle: **what is one copy of it for?** The organization,
 
 Do these steps for each project. If the user describes several projects, do the steps for each one and then give the summary table.
 
-1. Get the project name and the bundles it will contain. If the bundles are not known yet, ask what the project deploys.
+1. Get the project name and the bundles it will contain. Use the bundles of the organization: get them with `list_oci_repos`. If the bundles are not known yet, ask what the project deploys.
 2. Ask the questions in [Questions](#questions). Ask only the questions that apply. Ask a maximum of four questions in one message. If the conversation or the repository already gives an answer, do not ask it again. Tell the user which answer you used.
 3. Find the result with [Decisions](#decisions).
 4. Give the result in the format in [Result](#result).
-5. Write a blueprint file for each project. Refer to [Blueprint files (pre-alpha)](#blueprint-files-pre-alpha).
-6. Do not create or change anything in Massdriver until the user approves the topology. Then refer to [Apply](#apply).
+5. Do not create or change anything in Massdriver until the user approves the topology. Then refer to [Apply](#apply).
 
 ## Questions
 
@@ -121,6 +120,8 @@ For each project, give:
 Project: <name>
 Canvas: <canvas> (one copy per <answer>)
 Environments: <topology> — <environment names>
+Components: <id> (<bundle>), ...
+Links: <from component>.<field> -> <to component>.<field>, ...
 Short-lived: <topologies, or none>
 Gets from other projects: <environment defaults and remote references, with the source project>
 Fix first: <items, or none>
@@ -138,53 +139,18 @@ For more than one project, also give a summary table:
 | Project | Canvas | Environments | Short-lived | Gets from |
 |---|---|---|---|---|
 
-## Blueprint files (pre-alpha)
-
-For each project, write a blueprint file at `projects/<project>/blueprint.yaml`, unless the user names another path.
-
-**Tell the user that this format is pre-alpha.** It is the v1 format proposed in RFC massdriver-cloud/massdriver#3662. Massdriver does not read it yet: `mass project blueprint plan` and `apply` and the `applyBlueprint` mutation do not exist. The file is for review. [Apply](#apply) creates the project from it through the MCP server.
-
-Start each file with this comment:
-
-```yaml
-# Pre-alpha: this file format is a proposal in an RFC. Massdriver does not read it yet.
-```
-
-Format:
-
-```yaml
-version: 1
-project: billing
-# No network or cluster components: both arrive as environment defaults.
-components:
-  api:    { bundle: web-service, name: Billing API }
-  worker: { bundle: worker-service, name: Invoice Worker }
-  db:     { bundle: aws-rds-postgres, name: Billing Database }
-  queue:  { bundle: aws-sqs-queue, name: Invoice Queue }
-links:
-  - db.database -> api.database
-  - db.database -> worker.database
-  - queue.queue -> api.jobs
-  - queue.queue -> worker.jobs
-```
-
-- `version` is `1`, the file format version.
-- `project` is the project identifier.
-- A component key is the short component ID. It must match `^[a-z0-9]{1,20}$`. Massdriver adds the project prefix, such as `billing-api`.
-- `bundle` is the OCI repository name of the bundle. Use the bundles in the organization: get them with `list_oci_repos`. If the organization does not have a bundle for a component yet, use a descriptive name and tell the user that the bundle does not exist.
-- `name`, `description` and `attributes` are optional.
-- Do not set a component `version`. It is an open question in the RFC.
-- A link is `fromComponent.fromField -> toComponent.toField`. The output goes to the input. Get the field names from each bundle's `massdriver.yaml` (`resources` for outputs, `dependencies` for inputs), or from `get_bundle`.
-- Canvas positions are not in the file.
-- Only components and links go in the file. Environments, environment defaults, remote references, grants and params are not in v1. Put them in comments in the file, and in the result for the project.
-- A component that comes from another project, such as the network, the cluster, or the database in blue/green, is not in the file. Write a comment that says where it comes from.
-
 ## Apply
 
 Do this only after the user approves the topology. Use the `massdriver` MCP server. Read each tool's schema before you call it.
 
+Before you start, tell the user each change you will make, in order. The user can approve all of them or only some.
+
+The service account or user of the MCP server must have access for each change. If a call fails because access is denied, stop. Tell the user which change failed and what it needed. Do not try a different tool or the CLI to make the same change. Give the user the remaining changes as a list, so that a person with access can make them.
+
+Use the bundles of the organization. Get them with `list_oci_repos`. Get the link fields from each bundle's `massdriver.yaml` (`resources` for outputs, `dependencies` for inputs) or from `get_bundle`. If the organization does not have a bundle for a component, tell the user and do not add that component.
+
 1. Create the projects in this order: organization, network, compute platform, shared services, then application, data platform, tenant stack and edge. A project that gives resources to other projects comes first.
-2. For each project, `create_project`, then `add_component` for each component in its blueprint file, then `link_components` for each link in the file. Add a component one time for each project, not for each environment.
+2. For each project, `create_project`, then `add_component` for each component in the result, then `link_components` for each link in the result. Add a component one time for each project, not for each environment.
 3. `create_environment` for each environment in the result.
 4. For each resource that another project uses, `create_resource_grant` for the consuming environments.
 5. In each consuming environment, `set_environment_default` for the network, cluster, credentials and registry. Use `set_remote_reference` for each slot that must point to one specific resource, such as a shared database.

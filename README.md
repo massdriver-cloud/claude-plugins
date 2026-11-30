@@ -158,7 +158,7 @@ This plugin helps platform engineers create and test Massdriver bundles — reus
 - **Safety guardrails**: Blocks non-development publishes, production deploys and teardown, and automated deployment approval, and asks before any production configuration change — across BOTH `mass` CLI commands and MCP tool calls
 - **Compliance automation**: Iterates until Checkov findings are resolved
 - **GraphQL reference**: Multi-entity queries for when one query beats a chain of tool calls
-- **Topology design**: The `topology` skill finds the canvas, environments, short-lived environments and shared projects for each project, writes a pre-alpha `blueprint.yaml` for each, then creates them after you approve
+- **Topology design**: The `topology` skill finds the canvas, environments, short-lived environments and shared projects for each project, then creates the projects and environments after you approve, if you have access
 
 ## When It Activates
 
