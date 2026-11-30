@@ -158,6 +158,7 @@ This plugin helps platform engineers create and test Massdriver bundles — reus
 - **Safety guardrails**: Blocks non-development publishes, production deploys and teardown, and automated deployment approval, and asks before any production configuration change — across BOTH `mass` CLI commands and MCP tool calls
 - **Compliance automation**: Iterates until Checkov findings are resolved
 - **GraphQL reference**: Multi-entity queries for when one query beats a chain of tool calls
+- **Topology design**: The `topology` skill finds the canvas, environments, short-lived environments and shared projects for each project, then creates them after you approve
 
 ## When It Activates
 
@@ -166,6 +167,7 @@ The plugin auto-activates when:
 - Editing `massdriver.yaml` files
 - Asking about bundles, resource types, components, instances, connections, or Massdriver patterns
 - Requesting to create, develop, or test bundles
+- Asking which bundles go in which project, or what environments a project needs (`topology` skill)
 
 ## Plugin Contents
 
@@ -197,6 +199,8 @@ claude-plugins/
     ├── templates/
     │   └── massdriver.local.md     # Settings template
     └── skills/
+        ├── topology/
+        │   └── SKILL.md            # Project and environment topology
         └── massdriver/
             ├── SKILL.md            # Core knowledge (mental model + workflows)
             ├── PATTERNS.md         # Bundle and resource type examples
