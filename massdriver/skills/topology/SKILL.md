@@ -1,13 +1,14 @@
 ---
 name: topology
-description: Choose the topology of Massdriver projects. Use when the user asks which bundles go in which project, what the environments of a project stand for, or how projects share networks, clusters, databases and other resources. Covers stages, regions, standby, blue/green, per-customer environments, pool and dedicated, cells, sites, pull request previews, workspaces, purpose forks, platform layers, migrations, multi-cloud and regulated boundaries. Creates the projects and environments after the user approves, if the user has access.
+description: Choose the topology of Massdriver projects. Use when the user asks which bundles go in which project, what the environments of a project stand for, or how projects share networks, clusters, databases and other resources. Covers stages, regions, standby, blue/green, per-customer environments, pool and dedicated, cells, sites, pull request previews, workspaces, purpose forks, platform layers, migrations, multi-cloud and regulated boundaries. Creates the projects and environments after the user approves, if the user has access. Not for turning one application idea into a deployed app (use the architect agent) or for writing and testing bundles (use the massdriver skill).
 ---
 
 # Topology
 
-A topology is the shape of the projects and environments of an organization. Use this skill to design the topology of each project, and then to create the projects and environments.
+A topology is the shape of the projects and environments of an organization.
 
-Reference: <https://docs.massdriver.cloud/continuous-delivery/topologies>. The interactive version of this procedure is at <https://docs.massdriver.cloud/continuous-delivery/topologies/choose>.
+- Reference: <https://docs.massdriver.cloud/continuous-delivery/topologies>
+- Survey with the same questions: <https://docs.massdriver.cloud/continuous-delivery/topologies/choose>
 
 ## Rules
 
@@ -26,7 +27,7 @@ The main test for each bundle: **what is one copy of it for?** The organization,
 
 Do these steps for each project. If the user describes several projects, do the steps for each one and then give the summary table.
 
-1. Get the project name and the bundles it will contain. Use the bundles of the organization: get them with `list_oci_repos`. If the bundles are not known yet, ask what the project deploys.
+1. Get the project name and the bundles it will contain. Use the bundles of the organization: get them with `list_oci_repos` with `artifact_type` set to `BUNDLE`. If the bundles are not known yet, ask what the project deploys.
 2. Ask the questions in [Questions](#questions). Ask only the questions that apply. Ask a maximum of four questions in one message. If the conversation or the repository already gives an answer, do not ask it again. Tell the user which answer you used.
 3. Find the result with [Decisions](#decisions).
 4. Give the result in the format in [Result](#result).
@@ -53,7 +54,7 @@ Do these steps for each project. If the user describes several projects, do the 
 |---|---|---|---|---|
 | Things the company has one of | Organization | Organization | One, such as `global` | Remote reference. The container registry is an environment default in each application environment. |
 | Networks | Network | Region and account tier | `nonuseast`, `produseast`, `prodeuwest`. Dev and staging share the non-production network. A transit hub is a separate project. | Environment default |
-| Clusters | Compute Platform | Network | The same as the network when each network has one cluster | Environment default. Add-ons are linked to the cluster on this canvas. |
+| Clusters | Compute Platform | Network | The same as the network when each network has one cluster. More when a network holds several clusters. | Environment default. Add-ons are linked to the cluster on this canvas. |
 | Shared services | Shared Services | Account tier, or region and tier | One per account tier, or one per region and tier | Environment default when an environment has one of the type. Remote reference when a consumer must pick one, such as a shared database. |
 | Edge | Edge | Stage | One per stage. One production edge for all regions. | Nothing uses it. It holds remote references to the application environments behind it. |
 | A service or product | Application | Stage, and region in production | From Q2 and Q3 | Links on the canvas. Network, cluster and credentials are environment defaults. |
@@ -143,16 +144,27 @@ For more than one project, also give a summary table:
 
 Do this only after the user approves the topology. Use the `massdriver` MCP server. Read each tool's schema before you call it.
 
-Before you start, tell the user each change you will make, in order. The user can approve all of them or only some.
+### Before you make changes
+
+1. Call `get_viewer`. Tell the user the identity and organization that the changes will use.
+2. Find what exists: `list_projects`, then `get_project` and `list_environments` for each project in the result. Do not create a project, component, link or environment that exists. If an existing project has components or links that are not in the result, tell the user. Do not remove them.
+3. Find the shared resources: `list_resources` and `list_resource_grants`. A grant, environment default or remote reference needs a resource that exists. A resource exists after the environment that provides it is deployed, or after it is imported. If a resource does not exist yet, put its grant, default and reference in the list of follow-ups, after the deployment of the environment that provides it.
+4. Tell the user each change you will make, in order, and the follow-ups. The user can approve all of the changes or only some.
+
+Do not deploy. Do not import resources: an imported platform is imported by the Terraform that manages it (refer to <https://docs.massdriver.cloud/onboarding/brownfield>).
+
+### Access
 
 The service account or user of the MCP server must have access for each change. If a call fails because access is denied, stop. Tell the user which change failed and what it needed. Do not try a different tool or the CLI to make the same change. Give the user the remaining changes as a list, so that a person with access can make them.
 
-Use the bundles of the organization. Get them with `list_oci_repos`. Get the link fields from each bundle's `massdriver.yaml` (`resources` for outputs, `dependencies` for inputs) or from `get_bundle`. If the organization does not have a bundle for a component, tell the user and do not add that component.
+### Changes
+
+Use the bundles of the organization. Get them with `list_oci_repos` with `artifact_type` set to `BUNDLE`. Get the link fields from `get_bundle`: `resources` of the source bundle and `dependencies` of the destination bundle, with the same resource type. If the organization does not have a bundle for a component, tell the user and do not add that component.
 
 1. Create the projects in this order: organization, network, compute platform, shared services, then application, data platform, tenant stack and edge. A project that gives resources to other projects comes first.
 2. For each project, `create_project`, then `add_component` for each component in the result, then `link_components` for each link in the result. Add a component one time for each project, not for each environment.
 3. `create_environment` for each environment in the result.
-4. For each resource that another project uses, `create_resource_grant` for the consuming environments.
+4. For each resource that exists and that another project uses, `create_resource_grant` with the action `resource:export`. Set `recipient_conditions` to the attributes of the consuming environments. If the grant has no conditions, every environment can use the resource: tell the user before you do this.
 5. In each consuming environment, `set_environment_default` for the network, cluster, credentials and registry. Use `set_remote_reference` for each slot that must point to one specific resource, such as a shared database.
-6. For short-lived environments, use `fork_environment`, or give the user the `mass environment preview` command for CI.
-7. Give the user a link to each project with `get_url`.
+6. Do not create short-lived environments now. For pull request previews, give the user the `mass environment preview` command and the `preview.yaml` for CI. For workspaces and purpose forks, give the user the `fork_environment` arguments: the parent and the copy options.
+7. Give the user a link to each project with `get_url`, and the list of follow-ups.
