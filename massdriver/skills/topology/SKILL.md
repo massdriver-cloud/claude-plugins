@@ -149,7 +149,8 @@ Do this only after the user approves the topology. Use the `massdriver` MCP serv
 1. Call `get_viewer`. Tell the user the identity and organization that the changes will use.
 2. Find what exists: `list_projects`, then `get_project` and `list_environments` for each project in the result. Do not create a project, component, link or environment that exists. If an existing project has components or links that are not in the result, tell the user. Do not remove them.
 3. Find the shared resources: `list_resources` and `list_resource_grants`. A grant, environment default or remote reference needs a resource that exists. A resource exists after the environment that provides it is deployed, or after it is imported. If a resource does not exist yet, put its grant, default and reference in the list of follow-ups, after the deployment of the environment that provides it.
-4. Tell the user each change you will make, in order, and the follow-ups. The user can approve all of the changes or only some.
+4. Find the production pattern. It is `production_pattern` in `.claude/massdriver.local.md`. If that is not set, it is `(prod|production)`. The pattern is a regular expression that matches any part of an ID, so the default matches `prod`, `produseast`, `prodeuwest`, `preprod` and `nonprod`.
+5. Tell the user each change you will make, in order, and the follow-ups. Mark each change with the result of the [safety guard](#safety-guard): done by a person, or asks for approval. The user can approve all of the changes or only some.
 
 Do not deploy. Do not import resources: an imported platform is imported by the Terraform that manages it (refer to <https://docs.massdriver.cloud/onboarding/brownfield>).
 
@@ -157,13 +158,26 @@ Do not deploy. Do not import resources: an imported platform is imported by the 
 
 The service account or user of the MCP server must have access for each change. If a call fails because access is denied, stop. Tell the user which change failed and what it needed. Do not try a different tool or the CLI to make the same change. Give the user the remaining changes as a list, so that a person with access can make them.
 
+### Safety guard
+
+The plugin's safety guard checks each MCP call against the production pattern:
+
+| Call | Guard | What to do |
+|---|---|---|
+| `create_environment` with an `id` that matches the pattern | Denies the call | Do not call it. A person creates the environment in the Massdriver UI. Put it in the list of remaining changes, with the changes that need it. Do not use `fork_environment` or the CLI to make the environment. |
+| `set_environment_default` where the environment part of `environment_id` matches | Asks the user for approval | Call it. Tell the user before the call that it asks. |
+| `set_remote_reference` where the environment part of `instance_id` matches | Asks the user for approval | Call it. Tell the user before the call that it asks. |
+| `create_resource_grant` where `resource_id` is `<instance>.<field>` and the environment part of the instance matches | Asks the user for approval | Call it. Tell the user before the call that it asks. A grant on an imported resource (a UUID) does not ask. |
+
+If the user does not approve a call, stop, and put that change and the changes after it in the list of remaining changes.
+
 ### Changes
 
 Use the bundles of the organization. Get them with `list_oci_repos` with `artifact_type` set to `BUNDLE`. Get the link fields from `get_bundle`: `resources` of the source bundle and `dependencies` of the destination bundle, with the same resource type. If the organization does not have a bundle for a component, tell the user and do not add that component.
 
 1. Create the projects in this order: organization, network, compute platform, shared services, then application, data platform, tenant stack and edge. A project that gives resources to other projects comes first.
 2. For each project, `create_project`, then `add_component` for each component in the result, then `link_components` for each link in the result. Add a component one time for each project, not for each environment.
-3. `create_environment` for each environment in the result.
+3. `create_environment` for each environment in the result whose ID does not match the production pattern. A person creates the other environments in the Massdriver UI. Their defaults and references wait until they exist.
 4. For each resource that exists and that another project uses, `create_resource_grant` with the action `resource:export`. Set `recipient_conditions` to the attributes of the consuming environments. If the grant has no conditions, every environment can use the resource: tell the user before you do this.
 5. In each consuming environment, `set_environment_default` for the network, cluster, credentials and registry. Use `set_remote_reference` for each slot that must point to one specific resource, such as a shared database.
 6. Do not create short-lived environments now. For pull request previews, give the user the `mass environment preview` command and the `preview.yaml` for CI. For workspaces and purpose forks, give the user the `fork_environment` arguments: the parent and the copy options.
