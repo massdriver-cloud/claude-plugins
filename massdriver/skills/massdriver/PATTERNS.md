@@ -401,7 +401,7 @@ resource-type/
 - `label` - Display name (required)
 - `icon` - URL to icon image
 - `schema` - JSON Schema for artifact data (required)
-- `version` - Semantic version of the resource type (required to publish)
+- `version` - Semantic version of the resource type. Always set it: without it the CLI warns and publishes `0.0.0`
 - `ui.connectionOrientation` - `link` (the default; can be linked on the canvas) or `environmentDefault` (used only as an environment default)
 - `ui.environmentDefaultGroup` - Group name for env defaults; `credentials` marks a cloud credential type
 - `ui.instructions` - Array of instruction file references, shown when someone imports a resource of this type

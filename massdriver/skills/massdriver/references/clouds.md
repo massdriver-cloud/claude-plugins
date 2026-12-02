@@ -12,7 +12,8 @@ targets. Do not assume one.
 - Read the credential's resource type first: `get_resource_type`, or
   `mass resource-type get <name>`. The provider block uses only fields in that schema. Type names
   and fields differ between organizations. The blocks below are examples, not a fixed list.
-- Constrain the version to the major: `<type>@~1`.
+- Constrain the version to the type's current major, such as `<type>@~1`. For a `0.x` type,
+  constrain to the minor, such as `<type>@~0.1`.
 
 ### AWS
 

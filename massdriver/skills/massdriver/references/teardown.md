@@ -44,8 +44,10 @@ grants match, and `get_instance` for instances that may use it.
    the resource:
    - Environment default: `remove_environment_default` with the default's ID (from
      `get_environment`), then set another default if the environment still needs one.
-   - Remote reference: `remove_remote_reference` on the consuming instance. The slot falls back to
-     its link or environment default on the next deployment.
+   - Remote reference: decommission the consuming instance. The API documents that a remote
+     reference cannot be removed from a deployed instance. After the decommission,
+     `remove_remote_reference` clears it, and the slot falls back to its link or environment
+     default.
 2. **The environment.** `decommission_environment` tears down every instance in reverse dependency
    order. It returns before the work is done. Watch each instance's DECOMMISSION deployment
    (`list_deployments`, then `get_deployment_logs` with `follow: true`) rather than its status.

@@ -34,8 +34,8 @@ query {
 ## Validate before you write
 
 1. Get the key's entry from `alphaWidgetCatalog`.
-2. Write the value on the entity kind the catalog names, in its format. Every `md/` key so far is
-   `JSON`, and the value must be a JSON object.
+2. Write the value on the entity kind the catalog names, in the catalog's `format`. Most `md/`
+   keys are `JSON`, and a `JSON` value must be a JSON object.
 3. Validate the value against the entry's `schema` with a JSON Schema validator before you write
    it. The server rejects an invalid `md/` write. Validating first catches the error before a
    script writes the same bad value to many instances.

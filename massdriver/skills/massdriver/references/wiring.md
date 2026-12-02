@@ -26,9 +26,11 @@ wins:
 
 ## Grant, then use
 
-A resource from another project, and every imported resource, can be used only in environments
-that one of its grants matches. Without a matching grant, `set_environment_default` and
-`set_remote_reference` fail with "not granted to this environment".
+A resource can be an environment default or a remote reference only in environments that one of
+its grants matches. This holds for every resource: one from another project, an imported one, and
+one from another environment of the same project. Without a matching grant,
+`set_environment_default` and `set_remote_reference` fail with "not granted to this
+environment". Links need no grant.
 
 1. **The resource must exist.** A provisioned resource exists after its instance deploys. An
    imported resource exists after someone imports it. If it does not exist yet, deploy the
@@ -54,6 +56,11 @@ that one of its grants matches. Without a matching grant, `set_environment_defau
      the bundle) and `resource_id`. CLI:
      `mass instance remote-reference set <instance> <field> <resource>`.
 5. **Deploy the consumer.** Both take effect on the consuming instance's next deployment.
+
+Set a remote reference before the consumer's first deployment. The API documents that an instance
+must not be deployed (`PROVISIONED` or `FAILED`) when a remote reference is set or removed. If the
+call is refused on a deployed instance, tell the user; changing it means decommissioning the
+consumer first.
 
 Resource IDs: a provisioned resource is `<project>-<env>-<component>.<field>`, such as
 `net-staging-vpc.network`. An imported resource is a UUID.
@@ -85,8 +92,8 @@ Keys such as `team`, `stage`, `tier`, or an opt-in flag that an automation reads
 key first, with its scope (project, environment, component or repo) and its allowed values.
 
 - When you mention one, say it is a custom attribute the organization defines.
-- Check it exists before you use it, with `get_organization` or `list_custom_attributes`. An
-  undeclared key is rejected.
+- Check it exists before you use it, with `list_custom_attributes`. An undeclared key is
+  rejected.
 - Keys that start with `md-` are system attributes. Massdriver sets them and they cannot be set by
   hand: `md-project`, `md-environment`, `md-component`, `md-instance` and others.
 - `update_project`, `update_environment` and `update_component` replace the whole attribute set

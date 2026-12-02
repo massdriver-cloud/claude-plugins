@@ -58,7 +58,7 @@ release but do not deploy.
 Before you publish:
 
 1. Find the instances on the channel. Open the bundle's repository page (`get_url` with type
-   `repo_instances`), or query GraphQL:
+   `repo_instances`, the bundle name as `id`, and a version), or query GraphQL:
 
    ```graphql
    query {

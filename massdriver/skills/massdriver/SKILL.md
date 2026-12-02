@@ -22,7 +22,7 @@ Massdriver separates **design time** from **deploy time**:
 
 Components are added exactly once, at the project level (`add_component`) — never per environment. Every environment automatically gets an instance for every component.
 
-A dependency slot is filled by a **link** (another component on the same blueprint), an **environment default** (a resource made outside the blueprint, such as credentials or a platform project's network, one per type per environment), or a **remote reference** (one slot pointed at one specific resource). Resources from another project need a **grant** that matches the consuming environment first. Deploy order follows these connections: a producer deploys before its consumers. See [references/deploy-order.md](./references/deploy-order.md) and [references/wiring.md](./references/wiring.md).
+A dependency slot is filled by a **link** (another component on the same blueprint), an **environment default** (a resource made outside the blueprint, such as credentials or a platform project's network, one per type per environment), or a **remote reference** (one slot pointed at one specific resource). A resource used as an environment default or remote reference needs a **grant** that matches the consuming environment first, wherever it comes from. Deploy order follows these connections: a producer deploys before its consumers. See [references/deploy-order.md](./references/deploy-order.md) and [references/wiring.md](./references/wiring.md).
 
 ## Quick Start
 
@@ -360,7 +360,7 @@ mass server -p 8080 --browser
 
 **Environment Default**: One resource per resource type for a whole environment, set with `set_environment_default`. For resources made outside the blueprint: credentials, a platform project's network or cluster. Needs a resource grant that matches the environment.
 
-**Grant**: Shares a resource with environments that match its conditions (`create_resource_grant`). Required before another project's resource, or an imported resource, can be a default or remote reference.
+**Grant**: Shares a resource with environments that match its conditions (`create_resource_grant`). Required before any resource can be an environment default or remote reference. Links need none.
 
 **Stash**: Small key/value entries on projects, environments, instances and deployments. `md/v1/*` keys show as widgets. See [references/stash.md](./references/stash.md).
 
