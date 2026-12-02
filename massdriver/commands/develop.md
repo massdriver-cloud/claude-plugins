@@ -33,11 +33,11 @@ Provide a description of what bundle you want to create:
 ```
 
 ```
-/massdriver:develop S3 bucket for static asset storage with CloudFront CDN
+/massdriver:develop Cloud Storage bucket for static assets behind Cloud CDN on GCP
 ```
 
 ```
-/massdriver:develop EKS cluster with managed node groups and cluster autoscaler
+/massdriver:develop AKS cluster with an autoscaling node pool on Azure
 ```
 
 ## Instructions

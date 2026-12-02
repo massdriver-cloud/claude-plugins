@@ -62,9 +62,9 @@ resource "aws_db_parameter_group" "main" {
 }
 ```
 
-**6. Republish and redeploy** to verify fixes:
-- CLI: `mass bundle publish --development`
-- MCP: `create_deployment` (PROVISION, message naming the fix, e.g. "Fix CKV2_AWS_69: Enable SSL enforcement") then `get_deployment_logs follow:true`
+**6. Republish** to verify fixes:
+- CLI: `mass bundle publish --development`. A deployed instance on a `+dev` channel deploys the new release by itself.
+- MCP: find that deployment with `list_deployments` (`instance_id`, newest first) and follow it with `get_deployment_logs`. Start one yourself only if the instance has never been deployed: `create_deployment` (PROVISION, full params, message naming the fix, e.g. "Fix CKV2_AWS_69: Enable SSL enforcement").
 
 ## Priority Ratings
 

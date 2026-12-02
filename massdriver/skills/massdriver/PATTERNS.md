@@ -33,6 +33,9 @@ This pattern shows a database bundle that:
 - Requires a network connection
 - Produces a database resource with auth credentials and access policies
 - Uses immutable version field
+- Protects its data with a `deletion_protection` param (see "Protect stateful resources" in [references/clouds.md](./references/clouds.md))
+
+It targets AWS. The same shape works on GCP (Cloud SQL) or Azure (Flexible Server): change the provider, the resources, and the deletion protection setting.
 
 **massdriver.yaml**:
 ```yaml
@@ -69,6 +72,11 @@ params:
       title: Database Username
       default: "postgres"
       pattern: ^[a-z][a-z0-9_]*$
+    deletion_protection:
+      type: boolean
+      title: Deletion Protection
+      description: Refuse to delete the database. Turn off before you decommission.
+      default: true
 
 dependencies:
   network:
@@ -89,6 +97,7 @@ ui:
     - db_version
     - database_name
     - username
+    - deletion_protection
     - "*"
 ```
 
@@ -140,8 +149,10 @@ resource "aws_db_instance" "main" {
   allocated_storage   = 20
   db_subnet_group_name = aws_db_subnet_group.main.name
 
-  skip_final_snapshot = true
-  tags                = var.md_metadata.default_tags
+  deletion_protection       = var.deletion_protection
+  skip_final_snapshot       = !var.deletion_protection
+  final_snapshot_identifier = var.deletion_protection ? "${local.name}-final" : null
+  tags                      = var.md_metadata.default_tags
 }
 ```
 
@@ -390,10 +401,11 @@ resource-type/
 - `label` - Display name (required)
 - `icon` - URL to icon image
 - `schema` - JSON Schema for artifact data (required)
-- `ui.connectionOrientation` - `environmentDefault` or `linkable`
-- `ui.environmentDefaultGroup` - Group name for env defaults (e.g., `credentials`, `networks`)
-- `ui.instructions` - Array of instruction file references
-- `exports` - Array of downloadable file references
+- `version` - Semantic version of the resource type (required to publish)
+- `ui.connectionOrientation` - `link` (the default; can be linked on the canvas) or `environmentDefault` (used only as an environment default)
+- `ui.environmentDefaultGroup` - Group name for env defaults; `credentials` marks a cloud credential type
+- `ui.instructions` - Array of instruction file references, shown when someone imports a resource of this type
+- `exports` - Downloadable files rendered from the resource with Liquid templates
 
 ### Platform/Credential Artifact (Full Example)
 
@@ -401,6 +413,7 @@ resource-type/
 ```yaml
 name: aws-iam-role
 label: AWS IAM Role
+version: 1.0.0
 icon: https://example.com/aws-icon.png
 
 ui:
@@ -442,6 +455,7 @@ schema:
 ```yaml
 name: postgres
 label: PostgreSQL
+version: 2.0.0
 
 schema:
   title: PostgreSQL Database
@@ -504,6 +518,7 @@ schema:
 ```yaml
 name: network
 label: Network
+version: 1.0.0
 
 ui:
   environmentDefaultGroup: networks
@@ -548,6 +563,7 @@ schema:
 ```yaml
 name: application
 label: Application
+version: 0.1.0
 
 schema:
   title: Application
@@ -570,12 +586,13 @@ schema:
 
 ### Artifact with Exports (Downloadable Configs)
 
-Exports let users download config files with artifact data interpolated via mustache templating. Common use cases: kubeconfig, VPN certs, CLI configs.
+Exports let users download config files rendered from a resource with Liquid templates. Common use cases: kubeconfig, VPN certs, CLI configs.
 
 **resource-type/kubernetes-cluster/massdriver.yaml**:
 ```yaml
 name: kubernetes-cluster
 label: Kubernetes Cluster
+version: 1.0.0
 
 ui:
   environmentDefaultGroup: clusters
@@ -584,8 +601,10 @@ ui:
       path: ./instructions/kubectl.md
 
 exports:
-  - label: Kubeconfig
-    path: ./exports/kubeconfig.yaml
+  - downloadButtonText: Download Kubeconfig
+    fileFormat: yaml
+    templatePath: ./exports/kubeconfig.yaml.liquid
+    templateLang: liquid
 
 schema:
   title: Kubernetes Cluster
@@ -611,28 +630,29 @@ schema:
       type: string
 ```
 
-**resource-type/kubernetes-cluster/exports/kubeconfig.yaml**:
-```yaml
+**resource-type/kubernetes-cluster/exports/kubeconfig.yaml.liquid**:
+```liquid
+{%- assign c = artifact.payload -%}
 apiVersion: v1
 kind: Config
 clusters:
-  - name: {{artifact.cluster_name}}
+  - name: {{ c.cluster_name }}
     cluster:
-      server: {{artifact.cluster_endpoint}}
-      certificate-authority-data: {{artifact.cluster_ca_certificate}}
+      server: {{ c.cluster_endpoint }}
+      certificate-authority-data: {{ c.cluster_ca_certificate }}
 contexts:
-  - name: {{artifact.cluster_name}}
+  - name: {{ c.cluster_name }}
     context:
-      cluster: {{artifact.cluster_name}}
-      user: {{artifact.cluster_name}}-user
-current-context: {{artifact.cluster_name}}
+      cluster: {{ c.cluster_name }}
+      user: {{ c.cluster_name }}-user
+current-context: {{ c.cluster_name }}
 users:
-  - name: {{artifact.cluster_name}}-user
+  - name: {{ c.cluster_name }}-user
     user:
-      token: {{artifact.cluster_token}}
+      token: {{ c.cluster_token }}
 ```
 
-Export templates use `{{artifact.<field>}}` for interpolation. When users click "Download Kubeconfig" in the UI, they get the file with their actual cluster values.
+A template reads the resource's payload as `artifact.payload` and its ID as `artifact.id`. It renders unmasked values, so downloading needs `resource:export`. A template path that does not exist fails the publish.
 
 ---
 
@@ -644,6 +664,7 @@ Platforms are resource types for cloud authentication. They're technically ident
 ```yaml
 name: aws-iam-role
 label: AWS IAM Role
+version: 1.0.0
 icon: https://example.com/aws-icon.svg
 
 ui:
@@ -695,29 +716,21 @@ provider "aws" {
 }
 ```
 
-Azure is the same shape with an `azure-service-principal` dependency:
-
-```hcl
-provider "azurerm" {
-  features {}
-  client_id       = var.azure_service_principal.client_id
-  client_secret   = var.azure_service_principal.client_secret
-  subscription_id = var.azure_service_principal.subscription_id
-  tenant_id       = var.azure_service_principal.tenant_id
-}
-```
+GCP and Azure are the same shape with a `gcp-service-account` or `azure-service-principal` dependency. Their provider blocks, Kubernetes, and deployment identity tokens (OIDC) are in [references/clouds.md](./references/clouds.md).
 
 **Environment Defaults Flow:**
-1. Admin creates AWS credential resource via platform UI form (or `create_resource` MCP tool)
-2. Admin sets it as default for the production environment: `set_environment_default` (share to the environment with `create_resource_grant` first)
-3. The blueprint includes a component for the RDS bundle (`add_component`)
-4. Each environment auto-instantiates the component; the prod instance receives the default credential automatically
-5. Terraform provider authenticates using the role ARN at deploy time
+1. A person imports the credential in the UI from the resource type's instructions. Agents never handle the secret values (see [references/wiring.md](./references/wiring.md#credentials))
+2. A grant shares it with the environments that need it: `create_resource_grant`
+3. It becomes each environment's default: `set_environment_default`
+4. The blueprint includes a component for the database bundle (`add_component`)
+5. Each environment instantiates the component, and each instance receives its environment's credential
+6. The Terraform provider authenticates with it at deploy time
 
 **Cross-Project Sharing:**
-- Project A (Platform Team): Manages VPC, sets network as shareable
-- Project B (App Team): Deploys into the VPC via remote references (`set_remote_reference` MCP tool)
-- Connection presentation controls visibility: linkable handle vs env-default-only
+- Project A (platform team) deploys the network and grants its resource to the application environments (`create_resource_grant`)
+- Project B (application team) sets that network as an environment default in each of its environments (`set_environment_default`)
+- A remote reference (`set_remote_reference`) is for one slot that must point at one specific resource, such as a shared database
+- See [references/wiring.md](./references/wiring.md)
 
 ---
 

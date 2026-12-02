@@ -24,8 +24,9 @@ from dev up through production.
 
 1. **Setup** — asks which environment and which credentials/profile to work in.
 2. **Understand the use case** — what the citizen developer is actually trying to ship.
-3. **Recommend a project layout** — one project vs. sharded projects, environment defaults,
-   and remote references for shared/cross-project resources.
+3. **Recommend a project layout** — one project vs. sharded projects, links inside a project,
+   environment defaults (after grants) for shared platform resources, remote references for
+   single slots, and the deploy order.
 4. **Recommend bundles** — reuse existing org bundles where they fit; identify where a
    custom application bundle is needed. If the app needs a capability with no bundle in the
    (grant-filtered) catalog, the agent won't improvise infrastructure — it tells the user
@@ -48,14 +49,15 @@ The architect doesn't ask the user to pick a runtime — that's the expertise it
 examines the use case and the org's (grant-filtered) catalog and standards, states its pick
 with the reasoning, and keeps moving:
 
-> "Given the use case, you have **Lambda** or **Kubernetes** deployments available. Kubernetes
-> makes the most sense here because <x> — building your container and pushing to your ECR now."
+> "Given the use case, you have **serverless functions** or **Kubernetes** deployments available.
+> Kubernetes makes the most sense here because <x> — building your container and pushing it to
+> your registry now."
 
 - **Containers** (Kubernetes/ECS/etc.) when the app is long-running, needs persistent
   connections, or the org has standardized on clusters — the agent writes the Dockerfile,
-  builds and pushes the image to the org's granted registry (e.g. ECR), and builds the app
+  builds and pushes the image to the org's granted registry, and builds the app
   bundle to deploy onto a cluster the user has access to.
-- **Serverless** (e.g. Lambda) for event-driven or request-scoped workloads, or when it's the
+- **Serverless** (Lambda, Cloud Run, Azure Functions) for event-driven or request-scoped workloads, or when it's the
   only granted runtime.
 
 If the user pushes back, the agent adjusts — but it never opens with a question.
@@ -67,7 +69,7 @@ If the user pushes back, the agent adjusts — but it never opens with a questio
 ```
 
 ```
-/massdriver:architect a serverless API that resizes uploaded images and stores them in S3
+/massdriver:architect a serverless API that resizes uploaded images and stores them in object storage
 ```
 
 If no idea is provided, the agent will ask what you want to build.
