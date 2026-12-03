@@ -26,11 +26,13 @@ Generate a Massdriver bundle scaffold based on a use case description. This is t
 ## Usage
 
 ```
-/massdriver:gen RDS MySQL database for OLTP workloads
+/massdriver:gen MySQL database for OLTP workloads on AWS
 
-/massdriver:gen Lambda function with API Gateway trigger
+/massdriver:gen Cloud Run service with a custom domain on GCP
 
-/massdriver:gen S3 bucket for data lake landing zone
+/massdriver:gen Storage account for a data lake landing zone on Azure
+
+/massdriver:gen Helm chart for a Redis cache on an existing Kubernetes cluster
 ```
 
 ## Instructions
@@ -40,7 +42,8 @@ Generate a Massdriver bundle scaffold based on a use case description. This is t
 Ask the user (if not clear from the description):
 - Cloud provider (AWS, GCP, Azure)?
 - What connections does it need (network, credentials)?
-- What artifact does it produce?
+- What resource does it produce?
+- Does it hold data? (Then it gets a `deletion_protection` param, default on.)
 - Any specific presets they want?
 
 ### 2. Generate Bundle Structure
@@ -67,7 +70,7 @@ bundles/<bundle-name>/
   (the product has a config panel), no explainer headings; actionable ops sections with runnable
   commands, resource-sourced values wrapped in `{{#resources.<name>}}` guards
 - **Resources**: Match the resource type's schema exactly
-- **Provider**: `mass resource-type get <platform>` FIRST, then write provider using only those fields — resource types and providers are 1:1
+- **Provider**: `mass resource-type get <platform>` FIRST, then write provider using only those fields — resource types and providers are 1:1. Patterns for each cloud: `references/clouds.md` in the massdriver skill
 - **Compliance**: Default to secure settings, add `halt_on_failure` for prod
 
 ### 4. Local Validation
@@ -87,6 +90,6 @@ Fix any issues before finishing.
 Tell the user:
 - Where the bundle was created
 - How to publish it: `mass bundle publish --development`
-- For new resource types, publish them first: `mass resource-type publish resource-type/<name>/massdriver.yaml` (no `--development` flag, goes live immediately)
+- For new resource types, publish them first: `mass resource-type publish --development resource-type/<name>/massdriver.yaml`, and have the bundle opt in with a `+dev` range until the stable release
 - To deploy: add the bundle as a component once at the project level (MCP `add_component`), then per environment pin the development channel (MCP `update_instance`, version `latest+dev`) and deploy (MCP `create_deployment` + `get_deployment_logs follow:true`)
 - Suggest using `/massdriver:develop` if they want the full test loop
