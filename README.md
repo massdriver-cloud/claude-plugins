@@ -1,6 +1,6 @@
 # Massdriver Plugin for Claude Code
 
-Build infrastructure bundles for [Massdriver](https://massdriver.cloud) — the internal developer platform that turns infrastructure-as-code into reusable, self-service components with built-in guardrails.
+Build infrastructure bundles for [Massdriver](https://www.massdriver.cloud) — a platform orchestrator for governed infrastructure change that turns Terraform, OpenTofu, and Helm into reusable capabilities developers and AI agents can request through the same controlled path.
 
 Describe what you want, and Claude designs the bundle, deploys it to a throwaway environment, and iterates until it's working and compliant. It drives Massdriver through the [MCP server](https://github.com/massdriver-cloud/mcp-server), which the plugin registers for you — that's why Docker is a prerequisite alongside the `mass` CLI.
 
@@ -143,7 +143,7 @@ of improvising infrastructure.
 - **Design once, deploy everywhere.** A component is added to a project's blueprint one time; every environment automatically gets an instance of it. Wire one component's output to another's input and the connection follows into each environment.
 - **Deploy and watch in one step.** Every deploy streams its logs back, so Claude sees failures and Checkov findings as they happen and can act on them without you relaying output.
 - **Dry runs are always safe.** Plans never touch infrastructure and are allowed anywhere, including production — so Claude can check its work before proposing a change.
-- **Development releases stay out of everyone's way.** Publishing with `--development` and pinning a test instance to `latest+dev` means your iteration never reaches instances on stable. One exception: a development release locks a repository's `0.0.0` against further republishing, so Claude asks before dev-publishing into a repository that still relies on it.
+- **Development releases stay out of everyone's way.** Publishing with `--development` and pinning a test instance to `latest+dev` means your iteration never reaches instances on stable. Every deployed instance on a `+dev` channel deploys each development release of its bundle, so Claude checks who else is on the channel before it publishes. A development release also locks a repository's `0.0.0` against further republishing, so Claude asks before dev-publishing into a repository that still relies on it.
 - **Day 2 is covered.** Fork production into a test environment, upgrade it, diff the result, and roll back if it regresses. Changes that need sign-off can be *proposed* instead of applied, for a human to approve.
 - **Environment-scale operations.** Deploy or decommission a whole environment in dependency order, or mirror one instance's config onto another with overrides.
 
@@ -158,6 +158,12 @@ This plugin helps platform engineers create and test Massdriver bundles — reus
 - **Safety guardrails**: Blocks non-development publishes, production deploys and teardown, and automated deployment approval, and asks before any production configuration change — across BOTH `mass` CLI commands and MCP tool calls
 - **Compliance automation**: Iterates until Checkov findings are resolved
 - **GraphQL reference**: Multi-entity queries for when one query beats a chain of tool calls
+- **Topology design**: The `topology` skill finds the canvas, environments, short-lived environments and shared projects for each project, then creates the projects and environments after you approve, if you have access
+- **Any cloud**: Provider, naming, tagging and deletion protection patterns for AWS, GCP, Azure and Kubernetes, including deployment identity tokens (OIDC)
+- **Wiring and deploy order**: Reads each bundle's dependencies and resources to order deployments, grants shared resources before using them as environment defaults or remote references, and deploys in small batches
+- **Credentials stay out of the chat**: Claude sends you to import credentials in the Massdriver UI and never handles the secret values
+- **Teardown**: Takes environments down in reverse dependency order and clears the defaults and references that block a decommission
+- **Stash widgets**: Writes well-known `md/v1/*` stash keys after checking them against their schemas
 
 ## When It Activates
 
@@ -166,6 +172,7 @@ The plugin auto-activates when:
 - Editing `massdriver.yaml` files
 - Asking about bundles, resource types, components, instances, connections, or Massdriver patterns
 - Requesting to create, develop, or test bundles
+- Asking which bundles go in which project, or what environments a project needs (`topology` skill)
 
 ## Plugin Contents
 
@@ -197,6 +204,8 @@ claude-plugins/
     ├── templates/
     │   └── massdriver.local.md     # Settings template
     └── skills/
+        ├── topology/
+        │   └── SKILL.md            # Project and environment topology
         └── massdriver/
             ├── SKILL.md            # Core knowledge (mental model + workflows)
             ├── PATTERNS.md         # Bundle and resource type examples
@@ -205,7 +214,12 @@ claude-plugins/
                 ├── graphql.md      # GraphQL multi-entity queries
                 ├── alarms.md       # AWS/GCP/Azure monitoring
                 ├── compliance.md   # Checkov remediation
-                └── import.md       # Importing existing cloud resources
+                ├── import.md       # Importing existing cloud resources
+                ├── clouds.md       # AWS/GCP/Azure/Kubernetes providers, tags, deletion protection
+                ├── deploy-order.md # Deploy order, batches, forks and previews
+                ├── wiring.md       # Links, defaults, remote references, grants, credentials
+                ├── teardown.md     # Teardown order and blockers
+                └── stash.md        # Stash entries and widget keys
 ```
 
 ## Safety Guardrails
@@ -254,7 +268,17 @@ Presets: Development (t3.small, 20GB), Staging (t3.medium, 50GB), Production (r6
 PITR should be configurable, defaulting to enabled.
 SSL enforcement is mandatory.
 Needs a network connection and AWS credentials.
-Produces a postgres resource (artifact field) with connection info.
+Produces a postgres resource with connection info.
+```
+
+### Creating a GCP Bucket Bundle
+
+```
+/massdriver:develop Cloud Storage bucket for user uploads on GCP.
+Developers choose the storage class and an object retention period.
+Uniform bucket-level access and encryption are non-negotiable.
+Deletion protection is on by default.
+Needs GCP credentials, produces a bucket resource.
 ```
 
 ### Creating an S3 Bundle

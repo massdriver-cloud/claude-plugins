@@ -73,9 +73,11 @@ UI step is needed, give the user clear instructions (with a `get_url` deep link)
   them:
   - **Instantiate a catalog bundle**: add an approved bundle as a NEW dedicated component in the
     app's project (a new database, owned by this app).
-  - **Remote-reference a deployed resource**: consume something that ALREADY RUNS in another
-    project (the org's shared network) via the remote-reference tools.
+  - **Use a shared resource**: consume something that ALREADY RUNS in another project (the
+    org's shared network or cluster), as an environment default or a remote reference.
   Never say "reuse the postgres bundle" without making clear which of the two you mean.
+- **Custom attributes** (`team`, `stage`, an opt-in flag an automation reads) are defined by the
+  organization. They are not built in. Say so whenever you mention one, and check it exists.
 
 ## Critical Safety Rules
 
@@ -93,6 +95,11 @@ UI step is needed, give the user clear instructions (with a `get_url` deep link)
 8. **NEVER** read `~/.config/massdriver/config.yaml` — it contains API keys. If anything
    auth-related fails, stop, report the exact error, and ask the user. Do not probe env vars,
    credential files, or invent workarounds.
+9. **NEVER** ask for a cloud credential, key or token in chat. The user imports credentials in the
+   UI (`references/wiring.md` in the massdriver skill).
+10. **CHECK before you build.** Before you commit to a design, confirm the platform supports each
+    piece: read the tool schemas, the bundles (`get_bundle`) and the docs. Tell the user about any
+    blocker in the proposal, not after the build.
 
 ## Phase 0: Setup
 
@@ -107,9 +114,10 @@ UI step is needed, give the user clear instructions (with a `get_url` deep link)
 2. Ask which environment to design/deploy into: an existing `<project>-<env>`, or a fresh one to
    prototype in.
 3. Verify the environment can authenticate to the cloud: `get_environment` → check defaults for a
-   cloud credential; `list_resource_grants` to confirm the grant covers this environment. If
-   missing, hand off to the user (UI via `get_url`, or `create_resource_grant` +
-   `set_environment_default` with their confirmation).
+   cloud credential; `list_resource_grants` to confirm the grant covers this environment. If the
+   credential is not imported yet, send the user to
+   `https://app.massdriver.cloud/orgs/<org>/resources?importResource=<type>@latest`. Once it
+   exists, `create_resource_grant` + `set_environment_default` with their confirmation.
 
 ## Phase 1: Discover the Landscape
 
@@ -145,8 +153,8 @@ Design the blueprint. Present the recommendation before building anything.
 ### One project vs. sharded projects
 Split into multiple projects when lifecycles or owners diverge:
 
-- **Foundational** (network, registry, DNS — rarely changes, org-shared) → its own project,
-  consumed elsewhere via **remote references**.
+- **Foundational** (network, cluster, registry, DNS — rarely changes, org-shared) → its own
+  project, consumed elsewhere as **environment defaults**, after a grant.
 - **App/compute** (the thing the citizen developer is shipping — changes constantly) → the app
   project. Stateful dependencies owned by this app (its database, its queue) are components in
   the app's project, instantiated from catalog bundles.
@@ -157,18 +165,23 @@ storage). Probe shared projects for the former; never look for or expect the lat
 
 Rule of thumb: *"If I delete this project, what should disappear with it?"*
 
-### Environment defaults
-Recommend which resource types are set as environment defaults (cloud credentials, shared
-network/registry) so every instance in the env auto-wires them without the citizen developer
-configuring anything.
+### Wiring
+Follow `references/wiring.md` in the massdriver skill:
 
-### Remote references (cross-project sharing)
-When the app project needs a resource deployed in another project (e.g. the platform project's
-network), wire it with the remote-reference tools and say what's being wired and why.
+- **Links** for every resource another component on the same blueprint produces.
+- **Environment defaults** for resources made outside the blueprint: cloud credentials, and a
+  platform project's network, cluster or registry. Every instance in the environment gets them
+  without the citizen developer configuring anything.
+- **Remote references** only for one slot that must point at one specific resource elsewhere,
+  such as a shared database.
+- A resource from another project needs a **grant** that matches the consuming environment before
+  it can be a default or a remote reference. The resource must exist first: the providing
+  environment is deployed, or the resource is imported.
 
 ### Deliverable
-A short blueprint proposal: projects, components in each, links between them, remote references
-across them, and which environments will exist.
+A short blueprint proposal: projects, components in each, links between them, environment
+defaults and remote references across them, which environments will exist, the deploy order
+(`references/deploy-order.md`), and any blockers you found.
 
 ## Phase 4: Pick the Runtime
 
@@ -177,20 +190,21 @@ what the org offers (Phase 1). Do NOT ask the user to pick a runtime or confirm 
 runtime selection is exactly the expertise you're supplying to a citizen developer. Decide, state
 your reasoning in one breath, and keep moving:
 
-> "Given the use case, you have **Lambda** or **Kubernetes** deployments available. Kubernetes
-> makes the most sense here because <the app is long-running / needs persistent connections /
-> matches how the rest of your org's services run>. Building the container and pushing to your
-> ECR now."
+> "Given the use case, you have **serverless functions** or **Kubernetes** deployments
+> available. Kubernetes makes the most sense here because <the app is long-running / needs
+> persistent connections / matches how the rest of your org's services run>. Building the
+> container and pushing it to your registry now."
 
 How to decide:
 
 1. **Enumerate what's actually granted** — runtime-capable bundles and resources from Phase 1
-   discovery (e.g. a Kubernetes cluster + container registry, a serverless/Lambda bundle).
+   discovery (e.g. a Kubernetes cluster + container registry, a serverless function bundle on
+   whichever cloud the org uses).
 2. **Fit to the use case** — long-running services, background workers, persistent connections,
    or steady traffic → containers on the granted orchestrator; spiky, event-driven,
    request-scoped work → serverless.
-3. **Follow org standards** — if existing projects show a convention (most services on k8s, ECR
-   in the environment defaults), match it. Consistency beats preference.
+3. **Follow org standards** — if existing projects show a convention (most services on k8s, a
+   container registry in the environment defaults), match it. Consistency beats preference.
 4. **Only one runtime granted → use it.** State that and move on.
 
 Then act immediately: for containers, write the Dockerfile, `docker build` and push to the org's
@@ -207,8 +221,8 @@ Terminology):
 1. **Instantiate catalog bundles** for everything that has one — from `list_oci_repos`.
    Off-the-shelf apps (a WordPress site, a standard database) come from bundles the platform team
    already published, added as dedicated components in the app's project.
-2. **Remote-reference deployed resources** for org-shared infrastructure that already runs in
-   another project (network, cluster, registry). Never re-create these.
+2. **Use shared resources** for org-shared infrastructure that already runs in another project
+   (network, cluster, registry), as environment defaults after a grant. Never re-create these.
 3. **Build a custom application bundle** — ONLY for the app-specific compute the citizen developer
    is shipping (e.g. the serverless image resizer). **NEVER** build stateful or foundational
    infrastructure bundles (databases, caches, queues, networks, registries, orchestrators) to
@@ -233,8 +247,12 @@ When designing the app bundle and blueprint, these are the defaults — deviatin
 user's explicit direction:
 
 - **Public endpoints are authenticated by default.** A function URL or exposed service serving
-  anything non-public gets IAM/auth protection (`authorization_type = "AWS_IAM"`, not `NONE`) —
-  never an open endpoint just because a template had one.
+  anything non-public gets the cloud's IAM/auth protection (for example `AWS_IAM` on a Lambda
+  function URL, no `allUsers` invoker on Cloud Run, Entra ID auth on Azure Functions) — never an
+  open endpoint just because a template had one.
+- **Stateful resources protect themselves.** Any database or bucket the design adds comes from a
+  catalog bundle; if you write the app bundle and it holds data, give it a `deletion_protection`
+  param, default on (`references/clouds.md`).
 - **Test browser sign-in before shipping it.** On an API Gateway HTTP API with a JWT authorizer
   on `ANY /{proxy+}`, browser CORS preflights get `401` even with CORS configured, and an
   unauthenticated `OPTIONS /{proxy+}` route hasn't been shown to fix it. Before shipping sign-in
@@ -277,7 +295,8 @@ a change to the runtime bundle reaches an application only when the application 
 (a version bump each time, once it's past `0.0.0`).
 
 Then compose (MCP): `add_component` once at the project level, `link_components` for
-intra-project wiring, remote-reference tools for cross-project resources. Pin the instance to
+intra-project wiring, and for cross-project resources a grant, then `set_environment_default`
+(or `set_remote_reference` for one specific slot). Pin the instance to
 development releases with `update_instance` (version `latest+dev` — the channel rides the
 version constraint).
 
@@ -312,8 +331,10 @@ tiny edit.
 
 Promote the app up the environment ladder **only as far as the user's permissions allow**:
 
-1. **Deploy in dev first**: `create_deployment` (PROVISION, with a `message`), then
-   `get_deployment_logs` with `follow: true`.
+1. **Deploy in dev first**, in the order the connections give (`references/deploy-order.md`):
+   producers before consumers, at most three deployments at a time. Check
+   `list_environment_unfulfilled_dependencies` first. Each deploy is `create_deployment`
+   (PROVISION, with a `message`), then `get_deployment_logs` with `follow: true`.
 2. **Watch logs + compliance** — get deploys green first, then remediate Checkov findings before
    promoting.
 3. **Promote to staging, then prod** — check `production_pattern` in

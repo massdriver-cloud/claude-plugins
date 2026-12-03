@@ -1,13 +1,13 @@
 ---
 name: massdriver
-description: Develop and test Massdriver infrastructure bundles. Operates in four modes - FULL (interactive deploy loop via /massdriver:develop), UPGRADE TESTING (day 2 validation via /massdriver:test-upgrade), BUILD-ONLY (/massdriver:gen for local scaffolding), or IMPORT (adopting existing cloud resources via /massdriver:import). Auto-activates when working with massdriver.yaml, bundles/, resource-type/, platforms/, or projects/ directories. Use when creating bundles, modifying IaC, testing deployments, validating upgrades, importing existing cloud resources, or fixing compliance findings.
+description: Develop and test Massdriver infrastructure bundles. Operates in four modes - FULL (interactive deploy loop via /massdriver:develop), UPGRADE TESTING (day 2 validation via /massdriver:test-upgrade), BUILD-ONLY (/massdriver:gen for local scaffolding), or IMPORT (adopting existing cloud resources via /massdriver:import). Auto-activates when working with massdriver.yaml, bundles/, resource-type/, platforms/, or projects/ directories. Use when creating bundles for any cloud, modifying IaC, testing deployments, planning deploy order, wiring resources across projects (grants, environment defaults, remote references), importing credentials or existing cloud resources, tearing environments down, writing stash widgets, validating upgrades, or fixing compliance findings.
 ---
 
 # Massdriver Bundle Development
 
 You are helping develop infrastructure bundles for Massdriver. This skill provides patterns, workflows, and reference material for bundle development against the platform.
 
-**Tooling hierarchy — MCP first.** Every control-plane operation (projects, environments, components, instances, deployments, resources) is a tool on the `massdriver` MCP server — the server's tool list and schemas are the reference; don't guess arguments, read them. The `mass` CLI is used ONLY for filesystem-bound work the MCP server can't touch (see CLI Reference at the bottom). The UI is only for first-time credential/secret bootstrapping and visual canvas inspection — hand the user a deep link with `get_url`. GraphQL is optional, for multi-entity queries only ([references/graphql.md](./references/graphql.md)).
+**Tooling hierarchy — MCP first.** Every control-plane operation (projects, environments, components, instances, deployments, resources) is a tool on the `massdriver` MCP server — the server's tool list and schemas are the reference; don't guess arguments, read them. The `mass` CLI is used ONLY for filesystem-bound work the MCP server can't touch (see CLI Reference at the bottom), and for the stash (`mass alpha stash`), which has no MCP tools. The UI is only for first-time credential/secret bootstrapping and visual canvas inspection — hand the user a deep link with `get_url`. GraphQL is optional, for multi-entity queries only ([references/graphql.md](./references/graphql.md)).
 
 ## Mental Model (read first)
 
@@ -21,6 +21,8 @@ Massdriver separates **design time** from **deploy time**:
 - **Resource** — the runtime output of an instance, conforming to a **resource type** (the schema contract). Bundles declare the resources they publish under `resources:` in `massdriver.yaml`.
 
 Components are added exactly once, at the project level (`add_component`) — never per environment. Every environment automatically gets an instance for every component.
+
+A dependency slot is filled by a **link** (another component on the same blueprint), an **environment default** (a resource made outside the blueprint, such as credentials or a platform project's network, one per type per environment), or a **remote reference** (one slot pointed at one specific resource). A resource used as an environment default or remote reference needs a **grant** that matches the consuming environment first, wherever it comes from. Deploy order follows these connections: a producer deploys before its consumers. See [references/deploy-order.md](./references/deploy-order.md) and [references/wiring.md](./references/wiring.md).
 
 ## Quick Start
 
@@ -38,6 +40,11 @@ Components are added exactly once, at the project level (`add_component`) — ne
 - [references/alarms.md](./references/alarms.md) - Adding monitoring alarms (AWS/GCP/Azure)
 - [references/compliance.md](./references/compliance.md) - Post-deployment Checkov remediation
 - [references/import.md](./references/import.md) - Importing existing cloud resources (new bundle / existing bundle / resource-only)
+- [references/clouds.md](./references/clouds.md) - Provider blocks for AWS, GCP, Azure and Kubernetes, naming, tags, and protecting stateful resources
+- [references/deploy-order.md](./references/deploy-order.md) - Deploy order from connections, small batches, development release blast radius, forks and previews
+- [references/wiring.md](./references/wiring.md) - Links, environment defaults, remote references, grants, credentials, custom attributes
+- [references/teardown.md](./references/teardown.md) - Taking environments and shared resources down in the right order
+- [references/stash.md](./references/stash.md) - Stash entries and well-known widget keys
 - [snippets/](./snippets/) - Copy-paste templates
 
 ## Safety Rules
@@ -49,6 +56,9 @@ Components are added exactly once, at the project level (`add_component`) — ne
 5. **ALWAYS** watch deployment logs after every deploy (`get_deployment_logs` with `follow: true`)
 6. **ALWAYS** ask the user for help if you encounter auth/credential/tooling issues — do NOT probe or guess
 7. **NEVER** call `approve_deployment` — approving proposed deployments (including rollbacks) is a human authorization step. The safety hook blocks it.
+8. **NEVER** ask for a credential, key or token in chat, and never read or write one. Credentials are imported by the user in the UI (see [references/wiring.md](./references/wiring.md#credentials)).
+9. **ALWAYS** check that the platform supports a plan before you build it: read the tool schema, the bundle (`get_bundle`) and the docs. Tell the user about any blocker first.
+10. **NEVER** run more than three deployments at once. The provisioner can fail under bursts (see [references/deploy-order.md](./references/deploy-order.md)).
 
 ## Deprecated `massdriver.yaml` Fields
 
@@ -122,7 +132,7 @@ Workflow:
 5. **Add to blueprint** (MCP): `add_component` with `project_id`, `bundle_name`, `id`, `name` (once per project)
 6. **Pin development channel** (MCP): `update_instance` with version `latest+dev` — the `+dev` suffix on the version constraint opts into development releases
 7. **Deploy** (MCP): `create_deployment` (action `PROVISION`, params, message) then `get_deployment_logs` with `follow: true`
-8. **Iterate**: Code → publish (CLI) → `create_deployment` again → fix → repeat
+8. **Iterate**: Code → publish (CLI) → the deployed `+dev` instance deploys the new release by itself → follow that deployment's logs → fix → repeat
 9. **Compliance**: Remediate Checkov findings
 10. **Finalize**: Human marks stable when ready
 
@@ -138,7 +148,7 @@ Workflow:
 5. Pin target version (`update_instance`) → deploy upgrade
 6. Validate success; audit what changed with `compare_deployments`
 7. Report results (with `rollback_deployment` as the escape hatch if the upgrade regresses)
-8. Tear down with `decommission_environment`, optionally `delete_environment`
+8. Tear down with `decommission_environment`, optionally `delete_environment` (see [references/teardown.md](./references/teardown.md))
 
 ### Build-Only Mode
 **Command:** `/massdriver:gen`
@@ -191,13 +201,13 @@ Design `params.examples` presets for common configurations:
 params:
   examples:
     - __name: Development
-      instance_type: "t3.small"
+      size: small
       storage_gb: 20
-      multi_az: false
+      high_availability: false
     - __name: Production
-      instance_type: "r6g.large"
+      size: large
       storage_gb: 100
-      multi_az: true
+      high_availability: true
 ```
 
 **4. Compliance Strategy**
@@ -210,6 +220,8 @@ Understand compliance requirements:
 - What does this bundle need? What does it produce?
 - Find available resource types with `list_oci_repos` (`artifact_type: RESOURCE_TYPE`), then `get_resource_type`
 - **Resource types and Terraform providers are 1:1** — always base provider config on the credential resource type's schema
+- Which cloud? Ask; do not assume. See [references/clouds.md](./references/clouds.md)
+- Does it hold data? Then it gets a `deletion_protection` param, default on (see "Protect stateful resources" in [references/clouds.md](./references/clouds.md))
 
 ### Phase 2: Bundle Development
 
@@ -223,18 +235,18 @@ Understand compliance requirements:
 2. **Check/create resource types:**
    - Find existing resource types: `list_oci_repos` with `artifact_type: RESOURCE_TYPE`
    - If the bundle needs a new resource type, create `resource-type/<name>/massdriver.yaml` (or `platforms/<name>/massdriver.yaml` for credential types — purely organizational)
-   - **Publish immediately** (with user approval):
+   - **Publish a development release** while iterating:
      ```bash
-     mass resource-type publish resource-type/<name>/massdriver.yaml
+     mass resource-type publish --development resource-type/<name>/massdriver.yaml
      ```
-   - Resource types go live immediately — there is NO `--development` flag.
-   - **Warning:** Published resource types are live immediately — avoid breaking changes.
+   - A development resource type release is used only by bundles whose `resource_type` opts in with an exact version or a `+dev` range (`<type>@~1+dev`). Stable ranges skip it.
+   - A stable resource type release (no `--development`) cannot be overwritten. Get user approval first, and avoid breaking changes.
 
 3. **Create massdriver.yaml** with `params`, `dependencies:` (inputs), `resources:` (outputs, published via `massdriver_resource`), and UI ordering. Existing bundles may still use `connections:`/`artifacts:` for these sections; `mass bundle lint` warns about them.
 
 4. **Create Terraform code** — fetch the credential resource type FIRST:
    ```bash
-   mass resource-type get <platform-name>  # e.g. aws-iam-role
+   mass resource-type get <platform-name>  # e.g. aws-iam-role, gcp-service-account, azure-service-principal
    ```
    Then write the provider block using ONLY fields from that schema.
 
@@ -272,14 +284,15 @@ The component `id` is the final segment of every instance slug — keep it short
 **Iteration Loop:**
 
 1. Make code changes, then ALWAYS publish (CLI): `mass bundle publish --development`
-2. Redeploy (MCP), three flavors:
-   - **Reuse last config** (just pick up the new release): `create_deployment` with `action: PROVISION` and NO `params`, plus a `message`
+2. The publish deploys the new release to every deployed instance on a matching `+dev` channel. Do not start a second deployment of the same instance. Find the new one with `list_deployments` (`instance_id`, newest first) and follow it with `get_deployment_logs`. If other people's instances also sit on `+dev`, they deploy too: check first ([references/deploy-order.md](./references/deploy-order.md#development-releases-deploy-themselves)).
+3. To change config, deploy yourself (MCP), three flavors:
+   - **Reuse last config**: `create_deployment` with `action: PROVISION`, `use_latest_params: true` and a `message`
    - **Surgical edit**: `get_instance` to read the current `params`, modify the specific fields, then `create_deployment` with the full updated params
    - **Replace config**: `create_deployment` with the complete new `params` object
-3. Check Checkov findings in the `get_deployment_logs` output (look for `Check:` / `FAILED` lines)
+4. Check Checkov findings in the `get_deployment_logs` output (look for `Check:` / `FAILED` lines)
 
 **Key ergonomic wins to remember:**
-- `create_deployment` without `params` reuses the instance's saved config — handy after a publish to roll the new release without re-stating params.
+- `create_deployment` with `use_latest_params: true` reuses the instance's saved config. `params` is never a partial override: pass the full set or `use_latest_params`.
 - `get_deployment_logs follow:true` rolls deploy-watching into one call — no polling loop.
 - `compare_deployments` shows exactly what a deploy changed (bundle version + leaf-level param diff).
 - `plan_deployment` re-runs a dry-run PLAN from any existing deployment's params without touching anything.
@@ -291,7 +304,7 @@ As Checkov findings emerge from deployment logs:
 1. **Extract findings** from logs
 2. **Triage by severity** (HIGH/MEDIUM/LOW)
 3. **Apply strategy**: hardcode, make configurable, halt_on_failure, or skip
-4. **Publish and redeploy**: `mass bundle publish --development` (CLI), then `create_deployment` (action `PROVISION`, no params, message `"Fix CKV_AWS_xxx"`) and `get_deployment_logs follow:true` (MCP)
+4. **Publish**: `mass bundle publish --development` (CLI). The `+dev` instance deploys the fix by itself; follow that deployment with `get_deployment_logs` (MCP)
 5. **Repeat** until clean
 
 See [references/compliance.md](./references/compliance.md) for detailed remediation guidance.
@@ -348,6 +361,12 @@ mass server -p 8080 --browser
 **Resource**: An instance of a resource type containing actual data (credentials, connection strings). Created by bundles via the `massdriver_resource` Terraform resource, or by users (UI form / `create_resource` MCP tool).
 
 **Connection**: How instances receive resources at deploy time. Declared under `dependencies:` in `massdriver.yaml`, wired in the project blueprint via `link_components`, materialized as a connection in each environment, flows to Terraform as a variable at deploy. Overridable per instance with `set_remote_reference` (bind a slot to a resource from another project or an imported resource).
+
+**Environment Default**: One resource per resource type for a whole environment, set with `set_environment_default`. For resources made outside the blueprint: credentials, a platform project's network or cluster. Needs a resource grant that matches the environment.
+
+**Grant**: Shares a resource with environments that match its conditions (`create_resource_grant`). Required before any resource can be an environment default or remote reference. Links need none.
+
+**Stash**: Small key/value entries on projects, environments, instances and deployments. `md/v1/*` keys show as widgets. See [references/stash.md](./references/stash.md).
 
 **Component**: A slot in a project's blueprint backed by a bundle. Added once via `add_component`. Every environment auto-instantiates every component.
 
@@ -493,6 +512,9 @@ If changing an argument makes the provider destroy and recreate the resource (`F
 ### 9. Prefer Independent Resources Over Inline Blocks
 When a provider can express a child object either as a nested block on its parent or as its own resource, use the independent resource and never both for the same object — the two fight over it and the plan never settles. Independent resources can be added, removed and imported one at a time.
 
+### 10. Stateful Resources Protect Themselves
+A plan is a check, not a lock. A bundle that holds data (database, bucket, volume, queue with retention) exposes a `deletion_protection` param, default on, wired to the cloud's own deletion protection. See [references/clouds.md](./references/clouds.md#protect-stateful-resources-in-the-bundle).
+
 ---
 
 ## File Responsibilities
@@ -536,30 +558,7 @@ See [snippets/operator-md.md](./snippets/operator-md.md) for the reference shape
 
 ### Provider Blocks Use Credential Resources
 
-```hcl
-provider "aws" {
-  region = var.region
-  assume_role {
-    role_arn    = var.aws_authentication.arn
-    external_id = try(var.aws_authentication.external_id, null)
-  }
-  default_tags {
-    tags = var.md_metadata.default_tags
-  }
-}
-```
-
-Azure takes the service principal fields directly:
-
-```hcl
-provider "azurerm" {
-  features {}
-  client_id       = var.azure_service_principal.client_id
-  client_secret   = var.azure_service_principal.client_secret
-  subscription_id = var.azure_service_principal.subscription_id
-  tenant_id       = var.azure_service_principal.tenant_id
-}
-```
+The provider block reads only the fields of the credential's resource type. AWS, GCP, Azure, Kubernetes and deployment identity token (OIDC) examples are in [references/clouds.md](./references/clouds.md).
 
 ### Accessing Dependency Data
 
@@ -595,14 +594,15 @@ resource "massdriver_resource" "database" {
 params:
   examples:
     - __name: Development
-      instance_type: "t3.small"
+      size: small
       storage_gb: 20
     - __name: Production
-      instance_type: "r6g.large"
+      size: large
       storage_gb: 100
   properties:
-    instance_type:
+    size:
       type: string
+      enum: [small, medium, large]
     storage_gb:
       type: integer
 ```
@@ -663,8 +663,10 @@ steps:
     provisioner: opentofu
     config:
       checkov:
-        halt_on_failure: '.params.md_metadata.default_tags["md-target"] == "production"'
+        halt_on_failure: '(.params.md_metadata.default_tags | .["md-environment"] // .["md-target"] // (.["md-instance"] | split("-")[1])) == "prod"'
 ```
+
+Which keys `default_tags` holds depends on the organization's default tag settings, so the expression falls back across them. Replace `"prod"` with the organization's production environment name.
 
 ### Skip-Check Rules (STRICT)
 
@@ -715,7 +717,15 @@ Before publishing:
 | resources.tf field mismatch | Ensure `field = "X"` matches `resources.X` |
 | Publishing stable during development | Use `--development` until production-ready, unless the repository republishes `0.0.0` |
 | Forgot to publish after code change | Platform can't read local files — always publish |
-| Instance not picking up new release after publish | Bundle development: pin the development channel, `update_instance` with version `latest+dev`. An exact version is a pin (lock icon in the UI) and follows no channel. Import: re-pin the exact release instead |
+| Instance not picking up new release after publish | Bundle development: pin the development channel, `update_instance` with version `latest+dev`. An exact version is a pin (lock icon in the UI) and follows no channel. A never-deployed instance needs its first deploy by hand. Import: re-pin the exact release instead |
+| Deployed again right after a dev publish | The publish already started a deployment on every deployed `+dev` instance. Follow that one |
+| `create_deployment` with no `params` | Pass the full `params`, or `use_latest_params: true` |
+| Environment default for a component on the same blueprint | Link it with `link_components`. Defaults are for resources made outside the blueprint |
+| `set_environment_default` fails "not granted" | Create a resource grant that matches the environment first (`create_resource_grant`) |
+| Decommission fails "resources are in use" | A consumer is still deployed or an environment default points at it. See [references/teardown.md](./references/teardown.md) |
+| Asked the user to paste a credential | Send them to import it in the UI. See [references/wiring.md](./references/wiring.md#credentials) |
+| Started many deployments at once | At most three at a time |
+| Called a custom attribute built in | Say it is a custom attribute the organization defines, and check it exists |
 | Application didn't pick up a runtime bundle change | Applications bundle their runtime at publish time. Republish every application on that runtime |
 | `Repository is immutable. Tag '0.0.0' cannot be modified once other versions are published` | Another version (a `0.0.0-dev.*` counts) locked `0.0.0`. Bump the version, or delete and recreate the repository |
 | Link retry fails: `a link already routes this field for an overlapping version range` | A failed or timed-out link attempt left a link behind. `mass component unlink <from>.<field> <to>.<field>`, then retry |
@@ -737,8 +747,8 @@ Before publishing:
 | What Changed | Command | Notes |
 |--------------|---------|-------|
 | Bundle code | `mass bundle publish --development` | `--development` (or `-d`), except into a repository that republishes `0.0.0` |
-| Resource type | `mass resource-type publish resource-type/<name>/massdriver.yaml` | Goes live immediately, no `--development` flag, get user approval |
-| Platform definition | `mass resource-type publish platforms/<name>/massdriver.yaml` | Same as resource types — live immediately |
+| Resource type | `mass resource-type publish --development resource-type/<name>/massdriver.yaml` | Used only by bundles that opt in with an exact version or `+dev` range. A stable publish needs user approval |
+| Platform definition | `mass resource-type publish --development platforms/<name>/massdriver.yaml` | Same as resource types |
 
 **After ANY change, you MUST publish.** The platform has no access to your local filesystem — changes don't exist until you publish.
 
@@ -748,7 +758,7 @@ Each bundle and resource type publishes to its own OCI repository (`create_oci_r
 
 Applications bundle their runtime at publish time. After changing a runtime bundle, republish every application that runs on it; at non-`0.0.0` versions that's a version bump per runtime change.
 
-After publishing a new bundle release, instances on the `development` release channel auto-resolve to it. To force a redeploy of the new release without changing config, call `create_deployment` with `action: PROVISION`, no `params`, and a message like `"Pick up new release"`.
+After publishing a new bundle release, every instance on a matching channel moves to it, and each one that is deployed deploys it right away: `+dev` channels for development releases, `latest` / `~1` for stable ones. Instances that were never deployed or are decommissioned move to the release but do not deploy. To deploy one of those, call `create_deployment` with `action: PROVISION`, `use_latest_params: true` (or full `params` for a first deploy), and a message.
 
 ### Deleting a Bundle Repository
 
@@ -780,8 +790,11 @@ tofu init && tofu validate               # Validate IaC
 
 # Publish (NEVER stable without explicit human authorization)
 mass bundle publish --development
-mass resource-type publish resource-type/my-type/massdriver.yaml
-mass resource-type publish platforms/my-cloud/massdriver.yaml
+mass resource-type publish --development resource-type/my-type/massdriver.yaml
+mass resource-type publish --development platforms/my-cloud/massdriver.yaml
+
+# Stash (no MCP tools; alpha)
+mass alpha stash get|set|list|delete <scope>.<key>
 
 # Auth / introspection
 mass whoami
@@ -807,4 +820,9 @@ After a CLI deploy or destroy, poll `.status` until it reaches the state you exp
 - [references/alarms.md](./references/alarms.md) - Monitoring alarms
 - [references/compliance.md](./references/compliance.md) - Checkov remediation
 - [references/import.md](./references/import.md) - Importing existing cloud resources
+- [references/clouds.md](./references/clouds.md) - Cloud provider patterns and stateful protection
+- [references/deploy-order.md](./references/deploy-order.md) - Deploy order and safe iteration
+- [references/wiring.md](./references/wiring.md) - Links, defaults, remote references, grants, credentials
+- [references/teardown.md](./references/teardown.md) - Teardown
+- [references/stash.md](./references/stash.md) - Stash and widgets
 - [snippets/](./snippets/) - Copy-paste templates

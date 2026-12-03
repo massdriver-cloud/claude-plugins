@@ -106,9 +106,9 @@ Before any deploy work, verify the environment can actually authenticate to the 
 1. Call `get_environment` and check its defaults for a cloud credential.
 2. If a default exists, verify the credential resource's grant covers this environment: `list_resource_grants` on the resource. A default with a missing/revoked grant will fail at deploy time.
 3. If the default or grant is missing, tell the user:
-> "This environment has no working cloud credential. Please set one up via the UI, or I can bind an existing credential resource: share it with `create_resource_grant`, then `set_environment_default`."
+> "This environment has no working cloud credential. If one is already imported, I can share it with `create_resource_grant` and set it with `set_environment_default`. If not, import it here: `https://app.massdriver.cloud/orgs/<org>/resources?importResource=<type>@latest`."
 
-Wait for confirmation. DO NOT select and set a credential without user confirmation.
+Wait for confirmation. DO NOT select and set a credential without user confirmation. Never ask for credential values in chat, and never read or write key files. See `references/wiring.md` in the massdriver skill.
 
 ### Error Recovery
 
@@ -126,7 +126,8 @@ Gather design intent through conversation:
 ### 1. Use Case
 - What problem does this bundle solve?
 - Who uses it (developers, data scientists, ops)?
-- What cloud provider(s)?
+- What cloud provider(s)? Ask; do not assume AWS. Provider patterns for AWS, GCP, Azure and Kubernetes are in `references/clouds.md`.
+- Does it hold data? Then it gets a `deletion_protection` param, default on, wired to the cloud's own setting (`references/clouds.md`).
 
 ### 2. Developer UX (the form developers will fill out)
 - What parameters should be exposed? (Keep it simple — 80/20 rule)
@@ -226,17 +227,17 @@ provider "aws" {
 }
 ```
 
-**For GCP, Azure, or other platforms:** Always run `mass resource-type get <platform>` first and match the schema exactly. Never assume what fields exist.
+**For GCP, Azure, Kubernetes or other platforms:** Always run `mass resource-type get <platform>` first and match the schema exactly. Never assume what fields exist. `references/clouds.md` has a provider block for each, and the deployment identity token (OIDC) variants.
 
 4. **Check / create resource types:**
    - `mass resource-type list`
    - If the bundle needs a new resource type, create `resource-type/<name>/massdriver.yaml`
-   - **Publish new resource types immediately** (with user approval):
+   - **Publish a development release** of a new or changed resource type:
      ```bash
-     mass resource-type publish resource-type/<name>/massdriver.yaml
+     mass resource-type publish --development resource-type/<name>/massdriver.yaml
      ```
-   - There is NO `--development` flag for resource types. They go live immediately. Get user approval first.
-   - **Warning:** Published resource types are live immediately — avoid breaking changes.
+   - Only bundles whose `resource_type` opts in with an exact version or a `+dev` range (`<type>@~1+dev`) use it. Switch the bundle back to a stable range before its stable release.
+   - A stable resource type publish (no `--development`) cannot be overwritten. Get user approval first and avoid breaking changes.
 
 5. **Local validation**:
    ```bash
@@ -254,7 +255,7 @@ provider "aws" {
 
 The platform has no access to your local filesystem — changes don't exist until you publish:
 - **Bundle code**: `mass bundle publish --development`
-- **Resource type**: `mass resource-type publish resource-type/<name>/massdriver.yaml` (with user approval)
+- **Resource type**: `mass resource-type publish --development resource-type/<name>/massdriver.yaml`
 
 Do this EVERY time. No exceptions.
 
@@ -287,16 +288,17 @@ Call `create_deployment` (action `PROVISION`) with your preset params and a desc
 
 This is the core iteration cycle.
 
-### Code Change → Publish → Redeploy
+### Code Change → Publish → Watch
 
 1. Make code changes to the bundle
-2. **ALWAYS publish after changes** (CLI): `mass bundle publish --development`
-3. Redeploy (MCP `create_deployment`), three flavors:
-   - **(a) Reuse last config exactly** `get_instance` to read current params, pass them exactly as the deployment params
+2. **Check who else is on the channel** before the first publish of a session: every deployed instance on a matching `+dev` channel deploys each development release. If instances other than your test instances are on it, tell the user how many and ask first (`references/deploy-order.md`).
+3. **ALWAYS publish after changes** (CLI): `mass bundle publish --development`
+4. The publish starts a deployment on your deployed `+dev` test instance. Do not start a second one. Find it with `list_deployments` (`instance_id`, newest first) and watch it with `get_deployment_logs follow:true`.
+5. To change config, deploy yourself (MCP `create_deployment`), three flavors:
+   - **(a) Reuse last config exactly**: `use_latest_params: true`
    - **(b) Surgical field edits**: `get_instance` to read current params, change the specific fields, pass the full updated object as `params`
    - **(c) Replace the entire config**: pass the new preset as `params`
-4. Watch with `get_deployment_logs follow:true`, always.
-5. To see exactly what a redeploy changed: `compare_deployments` with the previous and new deployment IDs.
+6. To see exactly what a redeploy changed: `compare_deployments` with the previous and new deployment IDs.
 
 ### Check for Checkov findings
 
@@ -304,7 +306,7 @@ Checkov findings appear in the `get_deployment_logs` output — look for `Check:
 
 ### Test cycle (clean → apply → clean → apply → teardown)
 
-Run until all pass (all via `create_deployment` + `get_deployment_logs follow:true`, always with a message):
+Run until all pass (all via `create_deployment` + `get_deployment_logs follow:true`, always with a message; DECOMMISSION takes `use_latest_params: true`). If the bundle has a `deletion_protection` param, set it off in the test instance's params so the decommission steps can run:
 1. **Clean state**: DECOMMISSION
 2. **Apply**: PROVISION with the test params; verify success + compliance
 3. **Clean state**: decommission again
@@ -320,8 +322,8 @@ When Checkov findings appear in logs:
    - **Hardcode**: Fix in Terraform, no param needed
    - **Configurable**: Add param to massdriver.yaml + Terraform (let `halt_on_failure` enforce in prod)
    - **Skip**: Add to `src/.checkov.yml` ONLY if genuinely irrelevant across ALL environments. Comment must state factual reason — never reference environments, presets, or halt_on_failure as justification.
-3. **Republish + redeploy** (MANDATORY after any code change): `mass bundle publish --development` (CLI), then `create_deployment` (PROVISION, message naming the check being fixed)
-4. **Watch the logs** (`get_deployment_logs follow:true`) to verify the fix worked.
+3. **Republish** (MANDATORY after any code change): `mass bundle publish --development` (CLI). The `+dev` test instance deploys it by itself.
+4. **Watch the logs** of that deployment (`list_deployments`, then `get_deployment_logs follow:true`) to verify the fix worked.
 5. **Repeat** until clean.
 
 ### Testing Multiple Configurations
@@ -335,7 +337,7 @@ A component yields one instance per environment. To test a different param combo
 
 When the test cycle passes (clean → apply → clean → apply → teardown all succeed):
 
-1. **Tear down resources** but keep the environment for journaling: `create_deployment` (DECOMMISSION) + `get_deployment_logs follow:true`
+1. **Tear down resources** but keep the environment for journaling: `create_deployment` (DECOMMISSION, `use_latest_params: true`) + `get_deployment_logs follow:true`. For several instances, consumers first (`references/teardown.md`).
 
 2. **Journal the results** with `update_environment`: set the description to `"Bundle: <name>, Status: Tests passing, Date: <date>"`
 

@@ -121,7 +121,7 @@ Deploy at the **current** version first to establish a baseline.
 
 1. **Pin instances to the version the source runs, on the development channel** via `update_instance`. Match the source instance's constraint but with the `+dev` suffix (e.g. `~1+dev`) if you need it to pick up `--development` publishes; otherwise mirror the source constraint exactly. Repeat for dependency components.
 
-2. **Deploy dependencies first** (in dependency order): `create_deployment` (PROVISION, message `"Baseline for upgrade test"`) then `get_deployment_logs` with `follow: true` for each before moving to the next.
+2. **Deploy dependencies first**, in the order their connections give (`references/deploy-order.md` in the massdriver skill), at most three at a time: `create_deployment` (PROVISION, message `"Baseline for upgrade test"`) then `get_deployment_logs` with `follow: true` for each. Check `list_environment_unfulfilled_dependencies` on the fork first.
 
 3. **Deploy the bundle under test at the current version** the same way, message `"Baseline v<current> before upgrade"`. Note the deployment ID — you'll compare against it after the upgrade.
 
@@ -143,7 +143,7 @@ Deploy at the **current** version first to establish a baseline.
 
 ## Phase 6: Cleanup & Reporting
 
-1. **Tear down the environment** with `decommission_environment` — it tears down every instance in reverse dependency order. The wave is asynchronous; watch progress with `list_instances` until all instances are `DECOMMISSIONED`. Instances keep reading `PROVISIONED` for a while after teardown starts — wait for the terminal state, not for a change.
+1. **Tear down the environment** with `decommission_environment` — it tears down every instance in reverse dependency order. The wave is asynchronous; watch each instance's DECOMMISSION deployment (`list_deployments`, then `get_deployment_logs`) until all are done. The fork copied production's params, so a `deletion_protection` param is probably on: that decommission fails at apply. Tell the user, and with their approval deploy those fork instances with protection off, then decommission again. See `references/teardown.md` in the massdriver skill.
 
 2. **Journal the results** with `update_environment`: set the description to `"Upgrade test: <bundle> v<current> -> v<target>. Result: <PASS/FAIL>. Date: <date>"`.
 
@@ -177,6 +177,7 @@ Deploy at the **current** version first to establish a baseline.
 If deploy fails due to missing env defaults or credentials:
 1. Tell the user exactly what's missing.
 2. Ask whether to re-fork with `copy_environment_defaults: true`, or bind an existing credential (`create_resource_grant` to share it, then `set_environment_default`), or set it up in the UI.
+   A copied default still needs a grant that matches the fork. A grant with the condition `md-environment=prod` does not match `agentx7k2`. Check `list_resource_grants` on each default, and ask the user before you widen a production credential's grant.
 3. Wait for confirmation before retrying.
 
 ### Missing Secrets
