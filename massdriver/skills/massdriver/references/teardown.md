@@ -14,7 +14,7 @@ Grants do not block a decommission, but a grant on a resource that no longer exi
 
 ## Before you start
 
-1. Confirm the target is not production. Never decommission production.
+1. Tell the user if the target is production. Decommissioning production follows the organization's Massdriver permissions; when `protect_production` is on (the default), the safety hook blocks it.
 2. `get_viewer`, and tell the user the organization the teardown will use.
 3. List what will go: `list_instances` with `environment_id`. Tell the user the list and the order,
    and get a yes before you start.

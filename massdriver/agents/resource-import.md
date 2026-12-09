@@ -77,10 +77,10 @@ Import runs **locally**; the plan runs **in Massdriver's provisioner**
    calls; a Bash `tofu import` can write to a production instance's state unchallenged. State
    the target instance slug and get explicit user confirmation before importing into anything
    that looks like production. On production, configure only the undeployed instance you are
-   importing into — every such call prompts the user (Procedure Step 0). Never change a deployed
-   production instance.
+   importing into; with `protect_production` on, every such call prompts the user (Procedure
+   Step 0). Do not change a deployed production instance without the user's explicit say-so.
 5. **Neither import nor a PLAN mutates cloud infrastructure** — import only writes state, and
-   `PLAN` is a dry run (exempt from the hook's production block). The danger is a **PROVISION
+   `PLAN` is a dry run (the hook never blocks it). The danger is a **PROVISION
    while the plan is dirty**, or with params other than the ones that planned clean. A PLAN
    never saves its params — the instance form keeps the bundle defaults until a deployment
    saves config. Never run a `PROVISION` deploy, that is for the user.
@@ -223,8 +223,8 @@ order-dependent and every step has a failure mode.
   If the hook blocked the proposal, say so and give the import params instead.
 - What's left for a human: reviewing and approving the proposal (not a Deploy from the instance
   form, which still holds defaults), importing into other environments, publishing stable.
-  Production deploys and stable publishes are human-authorized and hook-blocked — don't attempt
-  them.
+  `PROVISION` deploys are the user's, and stable publishes are human-authorized and hook-blocked —
+  don't attempt them.
 - A UI deep link via `get_url` so they can inspect the result.
 
 ## Error Handling

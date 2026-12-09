@@ -14,7 +14,11 @@
 #               settings allowlist) decides.
 #
 # Policy (mirrors templates/massdriver.local.md):
-#   * Production is never applied to, torn down or deleted from:
+#   * The production rules below apply unless .claude/massdriver.local.md
+#     sets `protect_production: false`. With it off, production follows the
+#     organization's Massdriver permissions, policies and approvals like any
+#     other environment.
+#   * With protection on, production is never applied to, torn down or deleted from:
 #     PROVISION/DECOMMISSION deployments, environment deploy/decommission/
 #     delete, orphaning, and deleting production projects or instance
 #     resources are denied.
@@ -111,12 +115,17 @@ json_get() {
 
 DEFAULT_PATTERN='(prod|production)'
 PATTERN="$DEFAULT_PATTERN"
+PROTECT_PRODUCTION=true
 
-load_pattern() {
+load_settings() {
   local cwd local_md p rc
   cwd="$(json_get cwd)"
   local_md="${cwd:-.}/.claude/massdriver.local.md"
   [ -f "$local_md" ] || return 0
+  p="$(sed -n 's/^[[:space:]]*protect_production:[[:space:]]*//p' "$local_md" | head -n 1 | sed "s/[[:space:]]#.*\$//; s/^[\"']//; s/[\"'][[:space:]]*\$//; s/[[:space:]]*\$//" | tr '[:upper:]' '[:lower:]')"
+  case "$p" in
+    false|no|off) PROTECT_PRODUCTION=false ;;
+  esac
   p="$(sed -n 's/^[[:space:]]*production_pattern:[[:space:]]*//p' "$local_md" | head -n 1 | sed "s/^[\"']//; s/[\"']\$//")"
   [ -n "$p" ] || return 0
   rc=0
@@ -126,8 +135,10 @@ load_pattern() {
   fi
 }
 
+# Every production rule goes through here, so protect_production: false
+# turns them all off at once.
 matches() {
-  [ -n "$1" ] && [[ $1 =~ $PATTERN ]]
+  [ "$PROTECT_PRODUCTION" = true ] && [ -n "$1" ] && [[ $1 =~ $PATTERN ]]
 }
 
 # Env segment of a slug with the expected segment count; falls back to the
@@ -398,7 +409,7 @@ check_bash() {
 main() {
   local tool_name
   tool_name="$(json_get tool_name)"
-  load_pattern
+  load_settings
 
   case "$tool_name" in
     Bash)

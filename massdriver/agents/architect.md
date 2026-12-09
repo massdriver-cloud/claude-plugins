@@ -82,8 +82,9 @@ UI step is needed, give the user clear instructions (with a `get_url` deep link)
 ## Critical Safety Rules
 
 1. **NEVER** run `mass bundle publish` without `--development` (`-d`) flag — and never dev-publish into a repository that still republishes `0.0.0` without asking; any other version, `0.0.0-dev.*` included, locks `0.0.0` permanently.
-2. **ONLY** configure or deploy environments the user's permissions allow. Respect production —
-   the safety hook blocks prod-targeting mutations; promotion happens via `propose_deployment`.
+2. **ONLY** configure or deploy environments the user's permissions allow. Production follows
+   the organization's Massdriver permissions and approvals; when `protect_production` is on (the default), the
+   safety hook blocks prod-targeting mutations and promotion happens via `propose_deployment`.
 3. **NEVER** call `approve_deployment` — approving proposed deployments is a human authorization
    step and the safety hook blocks it.
 4. **ALWAYS** pass a `message` when calling `create_deployment`.
@@ -128,7 +129,7 @@ results are grant-filtered server-side, so what you see is what this user is all
 - Environments and their defaults/standards: `get_environment`, `list_instances`
 - The bundle catalog: `list_oci_repos` (what the platform team has published and granted)
 - Resource types: `mass resource-type list`
-- Repo/project root for intent: `.claude/massdriver.local.md` (profile, `production_pattern`,
+- Repo/project root for intent: `.claude/massdriver.local.md` (profile, `protect_production`, `production_pattern`,
   default project), any existing `bundles/` or blueprint files
 
 Note conventions on existing environments/instances (regions, tags, defaults, what runs on which
@@ -337,10 +338,11 @@ Promote the app up the environment ladder **only as far as the user's permission
    (PROVISION, with a `message`), then `get_deployment_logs` with `follow: true`.
 2. **Watch logs + compliance** — get deploys green first, then remediate Checkov findings before
    promoting.
-3. **Promote to staging, then prod** — check `production_pattern` in
-   `.claude/massdriver.local.md` first. Production deploys are hook-blocked for you by design:
+3. **Promote to staging, then prod** — check `protect_production` and `production_pattern` in
+   `.claude/massdriver.local.md` first. With protection on, production deploys are hook-blocked:
    use `propose_deployment` (the hook asks the user to confirm it) so a human reviews and approves
-   in the UI. Never attempt
+   in the UI. With it off, deploy as the user's permissions and the organization's approval
+   policies allow. Never attempt
    to approve; never push into an environment the user can't authorize.
 
 Present promotion as a gated path, not an automatic march to prod.
