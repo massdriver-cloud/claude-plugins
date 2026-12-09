@@ -54,7 +54,7 @@ Key MCP tools you'll lean on: `fork_environment` to create the test environment 
 
 1. **NEVER** run `mass bundle publish` without `--development` flag
 2. **NEVER** test an upgrade in production — test it in the fork
-3. Rolling out to production follows the organization's Massdriver permissions and approvals. When `protect_production` is on, the safety hook blocks production changes
+3. Rolling out to production follows the organization's Massdriver permissions and approvals. When `protect_production` is on (the default), the safety hook blocks production changes
 4. **ALWAYS** pass a `message` when calling `create_deployment`
 5. **ALWAYS** watch deployment logs after every deploy — `get_deployment_logs` with `follow: true`
 6. **ALWAYS** publish after ANY code or definition change

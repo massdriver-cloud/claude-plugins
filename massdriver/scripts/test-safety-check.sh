@@ -49,7 +49,8 @@ settings() { # frontmatter lines for .claude/massdriver.local.md
   printf -- '---\n%s\n---\n' "$1" > "$WORKDIR/.claude/massdriver.local.md"
 }
 
-### Default (no settings file): production is treated like any other env ###
+### protect_production: false — production is treated like any other env ###
+settings 'protect_production: false'
 check "off: create_deployment PROVISION prod"    pass  "$(mcp create_deployment '{"instance_id":"mcptest-prod-demo","action":"PROVISION"}')"
 check "off: decommission_environment prod"       pass  "$(mcp decommission_environment '{"id":"mcptest-prod"}')"
 check "off: delete_environment prod"             pass  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
@@ -65,16 +66,15 @@ check "off: approve_deployment still denied"     deny  "$(mcp approve_deployment
 check "off: stable publish still denied"         deny  "$(bashcmd 'mass bundle publish')"
 check "off: reads still auto-allowed"            allow "$(mcp get_instance '{"id":"ecomm-prod-db"}')"
 check "off: show-secrets still asks"             ask   "$(bashcmd 'mass config get --show-secrets')"
-
-settings 'production_pattern: (prod|production)'
-check "off: pattern alone does not protect"      pass  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
-settings 'protect_production: false'
-check "off: explicit false"                      pass  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
-settings 'protect_production: "true"   # quoted, with a comment'
-check "on: quoted value with comment"            deny  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
-
-### Everything below runs with protect_production: true ###
+settings 'protect_production: "false"   # quoted, with a comment'
+check "off: quoted value with comment"           pass  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
 settings 'protect_production: true'
+check "on: explicit true"                        deny  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
+settings 'production_pattern: (prod|production)'
+check "on: settings file without the key"        deny  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
+rm -rf "$WORKDIR/.claude"
+
+### Everything below runs with no settings file: protection on by default ###
 
 ### MCP: reads auto-allow ###
 check "get_instance on prod is read-only"        allow "$(mcp get_instance '{"id":"ecomm-prod-db"}')"
@@ -168,8 +168,7 @@ check "show-secrets on another command"          pass  "$(bashcmd 'mass config g
 check "deny beats ask"                           deny  "$(bashcmd 'K=$(mass config get --show-secrets) && mass bundle publish')"
 
 ### Custom production_pattern from .claude/massdriver.local.md ###
-settings 'protect_production: true
-production_pattern: (live|prd)'
+settings 'production_pattern: (live|prd)'
 check "custom: live blocked"                     deny  "$(mcp delete_environment '{"id":"mcptest-live"}')"
 check "custom: prod now allowed"                 pass  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
 check "custom: prd instance deploy blocked"      deny  "$(bashcmd 'mass instance deploy shop-prd-db -m msg')"

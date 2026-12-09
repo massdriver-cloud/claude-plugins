@@ -13,14 +13,14 @@
 # Leave blank to use default profile.
 mass_profile: ""
 
-# Production guard. Off by default: production follows your organization's
-# Massdriver permissions, policies and approvals like any other environment,
-# so the plugin can do whatever your profile is allowed to do.
-# Set to true to have the plugin BLOCK provisioning, decommissioning and
-# deletion (CLI and MCP) in environments matching production_pattern, and make
-# every configuration change or proposal there prompt for your approval.
-# Plans are always allowed.
-protect_production: false
+# Production guard. On by default: the plugin BLOCKS provisioning,
+# decommissioning and deletion (CLI and MCP) in environments matching
+# production_pattern, and makes every configuration change or proposal there
+# prompt for your approval. Plans are always allowed.
+# Set to false to let production follow your organization's Massdriver
+# permissions, policies and approvals like any other environment, so the
+# plugin can do whatever your profile is allowed to do.
+protect_production: true
 
 # Regex pattern to identify production environments.
 # Used only when protect_production is true.
@@ -50,10 +50,12 @@ This file configures the Massdriver plugin for this project.
 
 ## Production Protection
 
-By default production follows your organization's Massdriver permissions, policies and approvals. Set `protect_production: true` to add a guard in the plugin. Environments matching `production_pattern` are then protected across BOTH the `mass` CLI and the Massdriver MCP tools:
+With `protect_production: true` (the default), environments matching `production_pattern` are protected across BOTH the `mass` CLI and the Massdriver MCP tools:
 - Cannot create `PROVISION` or `DECOMMISSION` deployments against them (`PLAN` dry-runs are allowed — they don't alter infrastructure)
 - Cannot deploy, decommission or delete the environment, orphan its instances, or delete its resources or production-named projects
 - Every configuration change (`update_instance`, secrets, remote references, `update_environment`, defaults, grants) and `propose_deployment` prompts for your approval
+
+Set `protect_production: false` and production follows your organization's Massdriver permissions, policies and approvals like any other environment.
 
 Regardless of this setting:
 - `approve_deployment` is always blocked — approving proposed deployments is human-only
@@ -61,7 +63,7 @@ Regardless of this setting:
 
 Read-only operations (`get_*`, `list_*`, `compare_*`, `get_deployment_logs`, etc.) are auto-approved — they never trigger a permission prompt. `export_resource` is the one read that still prompts, since it returns unmasked secrets.
 
-This file is resolved relative to the session working directory (`<cwd>/.claude/massdriver.local.md`). Subagents or worktrees running from a different directory fall back to the defaults (protection off) unless the file exists there too.
+This file is resolved relative to the session working directory (`<cwd>/.claude/massdriver.local.md`). Subagents or worktrees running from a different directory fall back to the defaults (protection on, default pattern) unless the file exists there too.
 
 ## Test Environment Naming
 

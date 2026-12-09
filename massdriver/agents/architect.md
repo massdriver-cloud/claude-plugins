@@ -83,7 +83,7 @@ UI step is needed, give the user clear instructions (with a `get_url` deep link)
 
 1. **NEVER** run `mass bundle publish` without `--development` (`-d`) flag — and never dev-publish into a repository that still republishes `0.0.0` without asking; any other version, `0.0.0-dev.*` included, locks `0.0.0` permanently.
 2. **ONLY** configure or deploy environments the user's permissions allow. Production follows
-   the organization's Massdriver permissions and approvals; when `protect_production` is on, the
+   the organization's Massdriver permissions and approvals; when `protect_production` is on (the default), the
    safety hook blocks prod-targeting mutations and promotion happens via `propose_deployment`.
 3. **NEVER** call `approve_deployment` — approving proposed deployments is a human authorization
    step and the safety hook blocks it.
