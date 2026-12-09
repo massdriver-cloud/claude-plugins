@@ -44,6 +44,38 @@ check() { # name, expected(deny|allow|pass), payload
   fi
 }
 
+settings() { # frontmatter lines for .claude/massdriver.local.md
+  mkdir -p "$WORKDIR/.claude"
+  printf -- '---\n%s\n---\n' "$1" > "$WORKDIR/.claude/massdriver.local.md"
+}
+
+### Default (no settings file): production is treated like any other env ###
+check "off: create_deployment PROVISION prod"    pass  "$(mcp create_deployment '{"instance_id":"mcptest-prod-demo","action":"PROVISION"}')"
+check "off: decommission_environment prod"       pass  "$(mcp decommission_environment '{"id":"mcptest-prod"}')"
+check "off: delete_environment prod"             pass  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
+check "off: orphan_instance prod"                pass  "$(mcp orphan_instance '{"instance_id":"mcptest-prod-demo"}')"
+check "off: delete_resource on prod instance"    pass  "$(mcp delete_resource '{"id":"mcptest-prod-demo.bucket"}')"
+check "off: create_environment named prod"       pass  "$(mcp create_environment '{"project_id":"mcptest","id":"prod","name":"Production"}')"
+check "off: update_instance prod"                pass  "$(mcp update_instance '{"id":"mcptest-prod-demo","version":"1.2.3"}')"
+check "off: instance deploy prod"                pass  "$(bashcmd 'mass instance deploy ecomm-prod-db -m msg')"
+check "off: env delete prod"                     pass  "$(bashcmd 'mass env delete ecomm-prod')"
+check "off: env update prod"                     pass  "$(bashcmd 'mass env update ecomm-prod -d desc')"
+check "off: project delete prod-matching"        pass  "$(bashcmd 'mass project delete prodsvc')"
+check "off: approve_deployment still denied"     deny  "$(mcp approve_deployment '{"id":"7f3e0000-0000-0000-0000-000000000000"}')"
+check "off: stable publish still denied"         deny  "$(bashcmd 'mass bundle publish')"
+check "off: reads still auto-allowed"            allow "$(mcp get_instance '{"id":"ecomm-prod-db"}')"
+check "off: show-secrets still asks"             ask   "$(bashcmd 'mass config get --show-secrets')"
+
+settings 'production_pattern: (prod|production)'
+check "off: pattern alone does not protect"      pass  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
+settings 'protect_production: false'
+check "off: explicit false"                      pass  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
+settings 'protect_production: "true"   # quoted, with a comment'
+check "on: quoted value with comment"            deny  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
+
+### Everything below runs with protect_production: true ###
+settings 'protect_production: true'
+
 ### MCP: reads auto-allow ###
 check "get_instance on prod is read-only"        allow "$(mcp get_instance '{"id":"ecomm-prod-db"}')"
 check "list_projects"                            allow "$(mcp list_projects '{}')"
@@ -136,12 +168,8 @@ check "show-secrets on another command"          pass  "$(bashcmd 'mass config g
 check "deny beats ask"                           deny  "$(bashcmd 'K=$(mass config get --show-secrets) && mass bundle publish')"
 
 ### Custom production_pattern from .claude/massdriver.local.md ###
-mkdir -p "$WORKDIR/.claude"
-cat > "$WORKDIR/.claude/massdriver.local.md" <<'EOF'
----
-production_pattern: (live|prd)
----
-EOF
+settings 'protect_production: true
+production_pattern: (live|prd)'
 check "custom: live blocked"                     deny  "$(mcp delete_environment '{"id":"mcptest-live"}')"
 check "custom: prod now allowed"                 pass  "$(mcp delete_environment '{"id":"mcptest-prod"}')"
 check "custom: prd instance deploy blocked"      deny  "$(bashcmd 'mass instance deploy shop-prd-db -m msg')"

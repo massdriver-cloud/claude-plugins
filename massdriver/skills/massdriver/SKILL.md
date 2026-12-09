@@ -50,7 +50,7 @@ A dependency slot is filled by a **link** (another component on the same bluepri
 ## Safety Rules
 
 1. **NEVER** run `mass bundle publish` without `--development` (`-d`) flag — and never dev-publish into a repository that still relies on republishing `0.0.0` without asking first; the first dev release locks `0.0.0` for good (see [Publishing Reference](#publishing-reference))
-2. **NEVER** provision or decommission production, and never change a production instance that is already deployed. Plans are fine anywhere. The one exception is an import: configuring an undeployed production instance, where the safety hook asks the user to approve each call.
+2. Production follows the organization's Massdriver permissions, policies and approvals. When `protect_production: true` is set in `.claude/massdriver.local.md`, the safety hook blocks provisioning, decommissioning and deleting production and asks the user before each production configuration change. Plans are fine anywhere.
 3. **ALWAYS** pass a `message` when creating deployments (`create_deployment`, `propose_deployment`)
 4. **ALWAYS** publish after ANY code or definition change — the platform has no access to your local filesystem — changes don't exist until you publish
 5. **ALWAYS** watch deployment logs after every deploy (`get_deployment_logs` with `follow: true`)

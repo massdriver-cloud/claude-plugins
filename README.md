@@ -155,7 +155,7 @@ This plugin helps platform engineers create and test Massdriver bundles — reus
 - **Interactive development**: Full deploy loop with compliance remediation
 - **Brownfield import**: Adopt cloud resources that already exist into bundles, or register them so other components can connect to them
 - **Upgrade testing**: Validate version upgrades against a faithful copy of your production config before rolling them out
-- **Safety guardrails**: Blocks non-development publishes, production deploys and teardown, and automated deployment approval, and asks before any production configuration change — across BOTH `mass` CLI commands and MCP tool calls
+- **Safety guardrails**: Blocks non-development publishes and automated deployment approval across BOTH `mass` CLI commands and MCP tool calls. An optional production guard (`protect_production`) also blocks production deploys and teardown and asks before any production configuration change
 - **Compliance automation**: Iterates until Checkov findings are resolved
 - **GraphQL reference**: Multi-entity queries for when one query beats a chain of tool calls
 - **Topology design**: The `topology` skill finds the canvas, environments, short-lived environments and shared projects for each project, then creates the projects and environments after you approve, if you have access
@@ -227,10 +227,13 @@ claude-plugins/
 The plugin includes a deterministic safety hook (`scripts/massdriver-safety-check.sh`, no LLM in the loop) covering **both the CLI and the MCP tools**, which **hard blocks**:
 
 - `mass bundle publish` without the `--development` (`-d`) flag
-- Applying to, tearing down or deleting from a production environment, via CLI or MCP: `create_deployment` `PROVISION` / `DECOMMISSION`, `mass instance deploy` / `destroy`, environment deploy / decommission / delete, `orphan_instance`, and deleting production projects or instance resources. **Plans are exempt** — `PLAN` deployments and `mass instance deploy --plan` are dry-runs and allowed on any environment, including production.
 - `approve_deployment` — always, regardless of target. Approving proposed deployments (including rollbacks) is a human authorization step; agents can propose, humans approve in the UI.
 
-Configuration changes against production — `update_instance`, instance secrets, remote references, environment defaults, `update_environment`, resource grants, `copy_instance` into production, and `propose_deployment` — **always ask for your approval**, even in auto mode. They exist for importing into a production instance that isn't deployed yet; agents never change a deployed production instance. `mass config get --show-secrets` also always asks, since it reads your API key.
+By default production follows your organization's Massdriver permissions, policies and approvals, like any other environment. Set `protect_production: true` in `.claude/massdriver.local.md` to also block:
+
+- Applying to, tearing down or deleting from a production environment, via CLI or MCP: `create_deployment` `PROVISION` / `DECOMMISSION`, `mass instance deploy` / `destroy`, environment deploy / decommission / delete, `orphan_instance`, and deleting production projects or instance resources. **Plans are exempt** — `PLAN` deployments and `mass instance deploy --plan` are dry-runs and allowed on any environment, including production.
+
+With protection on, configuration changes against production — `update_instance`, instance secrets, remote references, environment defaults, `update_environment`, resource grants, `copy_instance` into production, and `propose_deployment` — **always ask for your approval**, even in auto mode. `mass config get --show-secrets` always asks, whatever the setting, since it reads your API key.
 
 Read-only MCP tools (`get_*`, `list_*`, `compare_*`, `evaluate_*`, `explain_*`) are auto-approved — no permission prompt, on any environment. `export_resource` still prompts since it returns unmasked secrets. Non-applying tools (`plan_deployment`, `rollback_deployment`, `reject_deployment`, `abort_deployment`) are allowed since they cannot change infrastructure without a human approval.
 
@@ -243,6 +246,7 @@ Create `.claude/massdriver.local.md` in your project:
 ```yaml
 ---
 mass_profile: default
+protect_production: false
 production_pattern: (prod|production)
 organization_id: ""
 default_test_project: ""
@@ -252,7 +256,8 @@ default_test_project: ""
 | Setting | Description |
 |---------|-------------|
 | `mass_profile` | Profile from `~/.config/massdriver/config.yaml`. **Steers the `mass` CLI only** — the MCP server's profile is fixed when Claude Code launches (see [MCP server setup](#mcp-server-setup)). Set both to the same profile, or the CLI and the control plane will target different organizations |
-| `production_pattern` | Regex to identify production environments (protected by hooks on both CLI and MCP calls) |
+| `protect_production` | `false` (default): production follows your organization's Massdriver permissions. `true`: the hook blocks production deploys, teardown and deletes, and asks before production configuration changes |
+| `production_pattern` | Regex to identify production environments when `protect_production` is `true` |
 | `organization_id` | Default org ID (optional, used when running raw GraphQL queries; the MCP server gets its org from its own env/profile) |
 | `default_test_project` | Where to create test environments (optional) |
 

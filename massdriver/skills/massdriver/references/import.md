@@ -160,10 +160,11 @@ instance slug and get explicit user confirmation. Writing state is not a cloud m
 wrong-instance import is a mess to unwind.
 
 Importing into production is supported only while the instance is **undeployed** — Path B never
-imports into a provisioned instance without the user's explicit say-so. The hook can't see
+imports into a provisioned instance without the user's explicit say-so. Say which instance and
+why before each production configuration call. With `protect_production` on, the hook can't see
 instance status, so on production every configuration call (pinning, secrets, references,
-defaults, grants) and the final proposal prompts the user, even in auto mode. Say which instance
-and why before each one. Provisioning and decommissioning production stay blocked.
+defaults, grants) and the final proposal prompts the user, even in auto mode, and provisioning
+and decommissioning production stay blocked.
 
 ### Step 1: Confirm the bundle is on Massdriver-managed state
 
@@ -331,8 +332,8 @@ list them for the user before they approve. Handle them later under
 [compliance.md](./compliance.md).
 
 **Never run `tofu plan` locally.** The provisioner has the correct credentials, the run is
-audited, and compliance tooling only executes there. `PLAN` deployments are exempt from the
-hook's production block precisely because they cannot change anything.
+audited, and compliance tooling only executes there. The hook never blocks `PLAN`
+deployments, precisely because they cannot change anything.
 
 ### Step 7: Loop until the plan is clean
 

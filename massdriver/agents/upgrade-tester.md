@@ -53,8 +53,8 @@ Key MCP tools you'll lean on: `fork_environment` to create the test environment 
 ## Critical Safety Rules
 
 1. **NEVER** run `mass bundle publish` without `--development` flag
-2. **NEVER** configure or deploy to production environments
-3. **NEVER** modify production instances or resources
+2. **NEVER** test an upgrade in production — test it in the fork
+3. Rolling out to production follows the organization's Massdriver permissions and approvals. When `protect_production` is on, the safety hook blocks production changes
 4. **ALWAYS** pass a `message` when calling `create_deployment`
 5. **ALWAYS** watch deployment logs after every deploy — `get_deployment_logs` with `follow: true`
 6. **ALWAYS** publish after ANY code or definition change
@@ -166,7 +166,7 @@ Deploy at the **current** version first to establish a baseline.
    **Recommendation**: Safe to roll out / Needs attention
 
    **Next Steps**:
-   - If PASS: Apply same version change to staging, then production. For production, suggest the approval flow: `propose_deployment` so a human reviews and approves in the UI (you cannot deploy to or propose against production yourself — the safety hook blocks it).
+   - If PASS: Apply same version change to staging, then production. For production, roll out as the organization's permissions and approvals allow; `propose_deployment` hands it to a human to approve in the UI. When `protect_production` is on, the safety hook blocks deploying to production and asks before each proposal.
    - If FAIL: [specific remediation steps]. If a production instance ever regresses after a rollout, `rollback_deployment` against the last good deployment creates a reviewable rollback proposal for a human to approve.
 
 ## Error Handling
